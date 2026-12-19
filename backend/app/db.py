@@ -18,7 +18,7 @@ def make_engine(url: str):
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         kwargs["connect_args"] = {"check_same_thread": False}
     else:
-        # Neon נרדם ומנתק חיבורים — pre_ping מונע שגיאות בבקשה הראשונה
+        # חיבורים ישנים עלולים להתנתק — pre_ping מונע שגיאות בבקשה הראשונה
         kwargs["pool_pre_ping"] = True
         kwargs["pool_recycle"] = 300
     eng = create_engine(url, **kwargs)

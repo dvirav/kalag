@@ -27,13 +27,14 @@ npm run dev        # http://localhost:5173 (מעביר /api ל-8000)
 npm run build      # ל-frontend/dist, ש-FastAPI מגיש
 ```
 
-## פריסה (Render + Neon)
+## פריסה (הכול ב-Render)
 
-1. **Neon** (neon.com): פרויקט חדש, אזור Frankfurt. העתק את ה-connection string (`postgresql://…?sslmode=require`).
-2. **GitHub**: repo **פרטי**, ודחוף אליו את הקוד.
-3. **Render**: New → Blueprint → בחר את ה-repo. Render קורא את `render.yaml` ומבקש:
-   - `DATABASE_URL` — המחרוזת מ-Neon.
-   - `EDIT_CODE` — קוד העריכה שלך, לפחות 6 תווים. רק אתה יודע אותו.
-   - `SECRET_KEY` נוצר אוטומטית.
+1. **GitHub**: הקוד ב-https://github.com/dvirav/kalag (ענף main).
+2. **Render**: New → Blueprint → בחר את ה-repo. Render קורא את `render.yaml` ויוצר שניים:
+   - `misdar-db` — Postgres (Basic, Frankfurt, נגיש רק מהשירות). `DATABASE_URL` מתחבר אליו לבד.
+   - `misdar` — השירות (Starter, Frankfurt).
+
+   הוא מבקש רק את `EDIT_CODE` — קוד העריכה שלך, לפחות 6 תווים. `SECRET_KEY` נוצר אוטומטית.
+3. בהעלאה הראשונה המיגרציות יוצרות את הטבלאות לבד.
 4. אחרי שה-deploy ירוק: פתח את הכתובת ב-Safari באייפון → שתף → "הוסף למסך הבית".
 5. במסך "רשימה והגדרות" → ייבוא: הדבק את הרשימה האמיתית.

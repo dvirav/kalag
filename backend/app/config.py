@@ -15,9 +15,9 @@ class Settings:
         url = os.getenv("DATABASE_URL", "")
         if not url:
             if self.is_prod:
-                raise RuntimeError("DATABASE_URL חסר. בייצור חובה Postgres (Neon).")
+                raise RuntimeError("DATABASE_URL חסר. בייצור חובה Postgres.")
             url = f"sqlite:///{BACKEND_DIR / 'data' / 'misdar.db'}"
-        # Neon/Render נותנים postgres:// או postgresql:// — מכוונים לדרייבר psycopg 3
+        # Render נותן postgres:// או postgresql:// — מכוונים לדרייבר psycopg 3
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
         if url.startswith("postgresql://"):
