@@ -215,7 +215,7 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
         <Icon name={draw.published ? "x" : "users"} size={20} />{draw.published ? "בטל פרסום" : "פרסם לכולם"}
       </button>
       <p className="hint" style={{ margin: "-4px 0 0" }}>
-        {draw.published ? "מפורסם: מי שנכנס בלי קוד רואה את השיבוץ הזה, כולל החלפות שתעשה עכשיו. הגרלה מחדש מבטלת את הפרסום." : "עד שתפרסם, רק אתה רואה את השיבוץ. הגרלות והחלפות נשארות פרטיות."}
+        {draw.published ? "מפורסם: מי שנכנס בלי קוד רואה את השיבוץ הזה, כולל החלפות שתעשה עכשיו. הגרלה מחדש מבטלת את הפרסום." : "עד שתפרסם, רק אתה רואה את השיבוץ. פרסום מחליף את המסדר שפורסם קודם."}
       </p>
       <div className="actions">
         {onRedraw && draw.status === "draft" && (

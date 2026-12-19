@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -317,7 +317,16 @@ def patch_draw(id_: int, body: s.DrawPatch, db: Session = Depends(get_db)):
     if "target_time" in data and data["target_time"] == "":
         data["target_time"] = None
     if "published" in data:
-        d.published_at = m.utcnow() if data.pop("published") else None
+        if data.pop("published"):
+            # פרסום דורס את הקודם: רק מסדר אחד מפורסם בכל רגע
+            db.execute(
+                update(m.Draw)
+                .where(m.Draw.id != d.id, m.Draw.published_at.is_not(None))
+                .values(published_at=None)
+            )
+            d.published_at = m.utcnow()
+        else:
+            d.published_at = None
     for k, v in data.items():
         setattr(d, k, v)
     db.commit()
@@ -373,11 +382,12 @@ def stats(db: Session = Depends(get_db)):
 
 @public.get("/public/latest", response_model=s.DrawOut)
 def public_latest(response: Response, db: Session = Depends(get_db)):
-    """המסדר האחרון שפורסם — לכל מי שנכנס בלי קוד. רק תוצאה, בלי רשימה ובלי עריכה."""
+    """המסדר שפורסם אחרון — לכל מי שנכנס בלי קוד. רק תוצאה, בלי רשימה ובלי עריכה.
+    (פרסום מבטל את הקודם, כך שבפועל יש לכל היותר אחד; הסדר כאן רק ליתר ביטחון.)"""
     d = db.scalar(
         select(m.Draw)
         .where(m.Draw.published_at.is_not(None))
-        .order_by(m.Draw.target_date.desc(), m.Draw.published_at.desc())
+        .order_by(m.Draw.published_at.desc(), m.Draw.id.desc())
         .limit(1)
         .options(selectinload(m.Draw.assignments), selectinload(m.Draw.absences))
     )

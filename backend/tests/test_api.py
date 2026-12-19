@@ -326,6 +326,14 @@ def test_public_latest_shows_only_published(editor):
     assert anon.get("/api/public/latest").status_code == 404
     editor.patch(f"/api/draws/{d2['id']}", json={"published": True})
     assert anon.get("/api/public/latest").json()["id"] == d2["id"]
+    # פרסום דורס את הקודם — גם אם הקודם לתאריך מאוחר יותר
+    editor.patch(f"/api/draws/{d1['id']}", json={"published": True})
+    later = editor.post("/api/draws", json={"target_date": "2030-01-01", "seed": 7}).json()
+    editor.patch(f"/api/draws/{later['id']}", json={"published": True})
+    editor.patch(f"/api/draws/{d2['id']}", json={"published": True})
+    assert anon.get("/api/public/latest").json()["id"] == d2["id"]
+    pub = [x["id"] for x in editor.get("/api/draws").json() if x["published"]]
+    assert pub == [d2["id"]]
     # עדיין אי אפשר לערוך או לראות רשימה
     assert anon.get("/api/roster").status_code == 401
     assert anon.post("/api/draws", json={"target_date": "2026-12-20"}).status_code == 401
