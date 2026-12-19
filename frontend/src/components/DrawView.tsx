@@ -6,6 +6,7 @@ import { useApp } from "../store";
 import type { Assignment, Draw, Roster } from "../types";
 import { copyText, drawToText, titleDate } from "../util";
 import DrawBoard, { type PersonLite } from "./DrawBoard";
+import ShareImages from "./ShareImages";
 
 interface Props {
   draw: Draw;
@@ -27,6 +28,7 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
   const [undo, setUndo] = useState<Assignment[][]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const people = useMemo(() => new Map<number, PersonLite>(roster.people.map((p) => [p.id, p])), [roster.people]);
   const name = (id: number) => people.get(id)?.display_name ?? "?";
@@ -124,8 +126,10 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
     }
   }
 
+  const info = { name, team: (id: number) => teamName(people.get(id)?.team_id ?? null) };
+
   async function copy() {
-    const ok = await copyText(drawToText(draw, { name, team: (id) => teamName(people.get(id)?.team_id ?? null) }));
+    const ok = await copyText(drawToText(draw, info));
     toast(ok ? "הטקסט הועתק. הדבק בוואטסאפ." : "ההעתקה נכשלה", !ok);
   }
 
@@ -191,6 +195,7 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
           <button className="btn" onClick={onRedraw} disabled={redrawing}><Icon name="dice" size={18} />הגרל שוב</button>
         )}
         <button className="btn" onClick={doUndo} disabled={!undo.length || saving}><Icon name="undo" size={18} />בטל פעולה</button>
+        <button className="btn yellow" onClick={() => setSharing(true)}><Icon name="share" size={18} />שתף תמונות</button>
         <button className="btn" onClick={copy}><Icon name="copy" size={18} />העתק טקסט</button>
         <button className="btn" onClick={copyLink}><Icon name="link" size={18} />קישור צפייה</button>
         <button className={"btn" + (draw.status === "final" ? "" : " primary")} onClick={toggleFinal}>
@@ -200,6 +205,7 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
       </div>
       {draw.status === "draft" && <p className="hint" style={{ margin: 0 }}>רק מסדר שסומן כ"בוצע" נספר בהוגנות של ההגרלות הבאות.</p>}
 
+      {sharing && <ShareImages draw={draw} info={info} onClose={() => setSharing(false)} />}
       {pending && (
         <div className="sheet-bg" onClick={() => setPending(null)}>
           <div className="sheet" role="alertdialog" aria-label="אזהרה" onClick={(e) => e.stopPropagation()}>

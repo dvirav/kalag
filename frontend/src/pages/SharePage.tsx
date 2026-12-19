@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
 import DrawBoard, { type PersonLite } from "../components/DrawBoard";
+import ShareImages from "../components/ShareImages";
 import { Icon } from "../icons";
 import type { Draw } from "../types";
 import { copyText, dayMonth, drawToText, weekday } from "../util";
@@ -13,6 +14,7 @@ export default function SharePage() {
   const [err, setErr] = useState("");
   const [mode, setMode] = useState<"sector" | "team">("sector");
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     api.share(token ?? "").then(setDraw).catch((e) => setErr((e as Error).message));
@@ -43,7 +45,9 @@ export default function SharePage() {
           <Icon name={copied ? "check" : "copy"} size={18} />{copied ? "הועתק" : "העתק"}
         </button>
       </div>
+      <button className="btn yellow" onClick={() => setSharing(true)}><Icon name="share" size={18} />תמונות</button>
       <DrawBoard draw={draw} people={people} teams={teams} mode={mode} />
+      {sharing && <ShareImages draw={draw} info={{ name, team }} onClose={() => setSharing(false)} />}
       <p className="hint">תצוגה בלבד.</p>
     </div>
   );
