@@ -61,6 +61,8 @@ def put_settings(body: s.SettingsIn, db: Session = Depends(get_db)):
         sv.set_setting(db, "balance", body.balance)
     if body.balance_rooms is not None:
         sv.set_setting(db, "balance_rooms", body.balance_rooms)
+    if body.balance_teams is not None:
+        sv.set_setting(db, "balance_teams", body.balance_teams)
     db.commit()
     return sv.get_settings_dict(db)
 

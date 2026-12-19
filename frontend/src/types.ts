@@ -27,6 +27,7 @@ export interface AppSettings {
   absence_reasons: string[];
   balance: boolean;
   balance_rooms: boolean;
+  balance_teams: boolean;
 }
 
 export interface Roster {

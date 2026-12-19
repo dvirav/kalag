@@ -369,6 +369,8 @@ function SettingsTab() {
         <span className="hint">כבוי = הגרלה אקראית לגמרי, בלי להתחשב במי ניקה לאחרונה.</span>
         <label className="row"><input type="checkbox" checked={s.balance_rooms} onChange={(e) => put({ balance_rooms: e.target.checked })} style={{ width: 22, height: 22 }} />
           שוויון בין חדרים בכל מסדר</label>
+        <label className="row"><input type="checkbox" checked={s.balance_teams} onChange={(e) => put({ balance_teams: e.target.checked })} style={{ width: 22, height: 22 }} />
+          שוויון בין צוותים בכל מסדר</label>
       </div>
       <div className="card">
         <b>אבטחה</b>

@@ -142,6 +142,7 @@ class SettingsIn(BaseModel):
     absence_reasons: Optional[list[str]] = None
     balance: Optional[bool] = None
     balance_rooms: Optional[bool] = None
+    balance_teams: Optional[bool] = None
 
 
 # ------------------------------------------------------------------ הגרלות

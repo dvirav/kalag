@@ -212,7 +212,8 @@ def test_share_link_read_only(editor):
     assert r.status_code == 200
     data = r.json()
     assert data["share_token"] is None and data["seed"] is None
-    assert len(data["people"]) == 47  # רק מי שבמסדר
+    assert len(data["people"]) == len(data["assignments"]) == 32  # רק המשובצים
+    assert data["free"] == [] and data["absences"] == []
     assert data["violations"] == []
     assert editor.get("/api/share/not-a-real-token-xxxxx").status_code == 404
     # עדיין אי אפשר לערוך
@@ -306,7 +307,8 @@ def test_revoke_other_devices(client):
 
 def test_public_latest_shows_only_published(editor):
     assert editor.get("/api/public/latest").status_code == 404
-    d1 = _create(editor, seed=21)
+    pids = [p["id"] for p in editor.get("/api/roster").json()["people"]]
+    d1 = _create(editor, seed=21, absences=[{"person_id": pids[0], "reason": "גימלים"}])
     d2 = _create(editor, seed=22)
     anon = editor.__class__(editor.app)
     assert anon.get("/api/public/latest").status_code == 404  # טיוטות לא נראות
@@ -314,7 +316,11 @@ def test_public_latest_shows_only_published(editor):
     assert r["published"] is True
     pub = anon.get("/api/public/latest").json()
     assert pub["id"] == d1["id"] and pub["share_token"] is None and pub["seed"] is None
-    assert len(pub["people"]) == 47
+    # רק המשובצים: בלי "לא משתתפים" (וסיבות) ובלי "פנויים"
+    assert pub["absences"] == [] and pub["free"] == []
+    assert len(pub["people"]) == len(pub["assignments"]) == 32
+    assert pids[0] not in {p["id"] for p in pub["people"]}
+    assert "גימלים" not in anon.get("/api/public/latest").text
     # הגרלה מחדש מבטלת פרסום
     editor.post(f"/api/draws/{d1['id']}/redraw", json={"seed": 5})
     assert anon.get("/api/public/latest").status_code == 404

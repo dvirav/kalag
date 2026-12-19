@@ -201,6 +201,29 @@ def test_fairness_after_10_draws_gap_at_most_2(seed):
     assert max(cleaned) - min(cleaned) <= 2, sorted(cleaned)
 
 
+@pytest.mark.parametrize("seed", range(10))
+def test_teams_balanced_each_draw(seed):
+    """בכל מסדר, כמה נבחרו מכל צוות — לכל היותר 1 מהחלק היחסי (גם עם נעדרים)."""
+    people, sectors, teams, rooms = world()
+    by = {p.id: p for p in people}
+    rng = random.Random(seed)
+    hist = {p.id: PersonHistory() for p in people}
+    for d in range(10):
+        absent = set(rng.sample([p.id for p in people], rng.randint(0, 8)))
+        res = assign(people, sectors, teams, rooms, absent, hist, seed=seed * 100 + d)
+        check_hard(res, people, sectors, teams, rooms, absent)
+        avail = [p for p in people if p.id not in absent]
+        tot = len(res.assignments)
+        for t in teams:
+            share = tot * sum(p.team_id == t.id for p in avail) / len(avail)
+            got = sum(by[a.person_id].team_id == t.id for a in res.assignments)
+            assert abs(got - share) < 1, (t.name, got, share)
+        for p in avail:
+            hist[p.id].attended += 1
+        for a in res.assignments:
+            hist[a.person_id].cleaned += 1
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_rooms_balanced_each_draw(seed):
     """כל חדר נותן מספר מנקים יחסי לגודלו, בכל מסדר (סטייה של עד 1)."""

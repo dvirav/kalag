@@ -5,16 +5,17 @@
 
 שורות:
   * "מקומות אמיתיים" — כל יחידה של כל גזרה, כפול מספר המנקים ביחידה.
-  * "מקומות פנויים" — לכל חדר, כמה מדייריו צריכים להישאר פנויים כדי שהעומס
-    יתחלק שוויונית בין החדרים (מכסה יחסית למספר הדיירים הזמינים).
+  * "מקומות פנויים" — לכל תא (חדר × צוות), כמה מאנשיו צריכים להישאר פנויים כדי
+    שבכל מסדר העומס יתחלק שוויונית גם בין החדרים וגם בין הצוותים (מכסה יחסית
+    למספר הזמינים; ראו _cell_quotas).
 עמודות:
   * צוערים זמינים.
   * עמודות דמה ל"חסר", רק למקומות אמיתיים.
 
 עלות מקום אמיתי לצוער חוקי:
     2 * (כמה ניקה, מנורמל לנוכחות) + 2 * (כמה ניקה את אותה גזרה, מנורמל) + random()
-עלות מקום פנוי: 0 לדייר החדר, ROOM_PENALTY לדייר של חדר אחר
-(אילוץ "רך": מאוזן כמעט תמיד, אבל לא חוסם פתרון).
+עלות מקום פנוי: 0 למי שבתא, ROOM_PENALTY אם מחדר אחר, TEAM_PENALTY אם מצוות אחר
+(אילוצים "רכים": מאוזן כמעט תמיד, אבל לא חוסם פתרון).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Hashable, Iterable, Literal, Optional, Sequence
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
+from scipy.optimize import linear_sum_assignment, linprog
 
 Scope = Literal["all", "team", "room"]
 Id = Hashable
@@ -32,6 +33,8 @@ Id = Hashable
 INVALID = 1e9  # שיבוץ שמפר אילוץ קשה
 SHORTAGE = 1e6  # השארת מקום ריק ("חסר")
 ROOM_PENALTY = 6.0  # צוער מחדר אחר "תופס" מקום פנוי של חדר אחר
+TEAM_PENALTY = 6.0  # צוער מצוות אחר "תופס" מקום פנוי של צוות אחר
+BIG = 1e4  # עלות לחריגה מהרצפה/תקרה של תא בעיגול המבוקר
 FAIR_WEIGHT = 2.0  # משקל ניקיון כולל
 SECTOR_WEIGHT = 2.0  # משקל ניקיון באותה גזרה
 
@@ -189,6 +192,45 @@ def _room_quotas(
     return q
 
 
+def _cell_quotas(
+    avail: dict, room_q: dict, team_q: dict, rng: _random.Random, load: Optional[dict] = None
+) -> Optional[dict]:
+    """מכסה לכל תא (חדר, צוות) כך שסכומי השורות = room_q וסכומי העמודות = team_q,
+    וכל תא קרוב ככל האפשר לחלק היחסי שלו (עיגול "מבוקר" דו-ממדי).
+    מי מעוגל למעלה: התא שאנשיו ניקו הכי מעט (load), ואז השבר הגדול, ואז אקראי —
+    אחרת תא של אדם אחד היה נופל תמיד לאותו צד.
+    זו בעיית תובלה — המטריצה אוניםודולרית, ולכן פתרון הקודקוד של linprog שלם."""
+    load = load or {}
+    cells = [c for c, a in avail.items() if a > 0]
+    n = sum(avail[c] for c in cells)
+    total = sum(room_q.values())
+    if not cells or total <= 0:
+        return {c: 0 for c in cells}
+    exact = {c: avail[c] * total / n for c in cells}
+    lo = {c: int(exact[c]) for c in cells}
+    # משתנים לכל תא: up1 ∈ [0,1] (עיגול למעלה, זול לפי השבר), up2 (עוד למעלה, יקר), down (מתחת לרצפה, יקר)
+    costs, bounds = [], []
+    for c in cells:
+        frac = exact[c] - lo[c]
+        costs += [load.get(c, 0.0) - frac + rng.random() * 1e-3, BIG, BIG + frac]
+        bounds += [(0, min(1, avail[c] - lo[c])), (0, max(0, avail[c] - lo[c] - 1)), (0, lo[c])]
+    rows_ = sorted({c[0] for c in cells}, key=repr)
+    teams_ = sorted({c[1] for c in cells}, key=repr)
+    a_eq, b_eq = [], []
+    for key, idx, target in [(r, 0, room_q) for r in rows_] + [(t, 1, team_q) for t in teams_]:
+        row = []
+        for c in cells:
+            v = 1.0 if c[idx] == key else 0.0
+            row += [v, v, -v]
+        a_eq.append(row)
+        b_eq.append(target.get(key, 0) - sum(lo[c] for c in cells if c[idx] == key))
+    res = linprog(costs, A_eq=a_eq, b_eq=b_eq, bounds=bounds, method="highs-ds")
+    if res.status != 0:  # לא אמור לקרות; בכל מקרה — מוותרים על האיזון הכפול
+        return None
+    x = np.rint(res.x).astype(int)
+    return {c: lo[c] + x[3 * i] + x[3 * i + 1] - x[3 * i + 2] for i, c in enumerate(cells)}
+
+
 # ---------------------------------------------------------------- האלגוריתם
 
 
@@ -203,6 +245,7 @@ def assign(
     balance: bool = True,
     balance_rooms: bool = True,
     locks: Sequence[Lock] = (),
+    balance_teams: bool = True,
 ) -> DrawResult:
     """מגריל שיבוץ. דטרמיניסטי עבור אותו seed."""
     if seed is None:
@@ -247,23 +290,44 @@ def assign(
     free_people = [p for p in available if p.id not in locked_ids]
     rng.shuffle(free_people)  # שלא יהיה תלות בסדר הקלט
 
-    # --- מכסות לחדרים (לפי כל הזמינים, כולל נעולים)
-    group = (lambda p: p.room_id) if balance_rooms else (lambda p: None)
-    avail_by_room: dict = {}
+    # --- מכסות: כמה כל חדר וכל צוות "נותנים" (לפי כל הזמינים, כולל נעולים).
+    # השארית אחרי עיגול הולכת לחדר/צוות שניקה הכי מעט עד היום.
+    room_of = (lambda p: p.room_id) if balance_rooms else (lambda p: None)
+    team_of = (lambda p: p.team_id) if balance_teams else (lambda p: None)
+    group = lambda p: (room_of(p), team_of(p))  # noqa: E731
+    n_needed = len(slots) + len(valid_locks)
+
+    def margin(key_of):
+        avail_g: dict = {}
+        for p in available:
+            avail_g[key_of(p)] = avail_g.get(key_of(p), 0) + 1
+        load: dict = {}
+        if balance:
+            for p in available:
+                load[key_of(p)] = load.get(key_of(p), 0.0) + norm.cleaned(p.id) / avail_g[key_of(p)]
+        return _room_quotas(avail_g, n_needed, rng, load)
+
+    avail_cell: dict = {}
     for p in available:
-        avail_by_room[group(p)] = avail_by_room.get(group(p), 0) + 1
-    load: dict = {}
+        avail_cell[group(p)] = avail_cell.get(group(p), 0) + 1
+    cell_load: dict = {}
     if balance:
         for p in available:
-            load[group(p)] = load.get(group(p), 0.0) + norm.cleaned(p.id) / avail_by_room[group(p)]
-    quotas = _room_quotas(avail_by_room, len(slots) + len(valid_locks), rng, load)
+            cell_load[group(p)] = cell_load.get(group(p), 0.0) + norm.cleaned(p.id) / avail_cell[group(p)]
+    quotas = _cell_quotas(avail_cell, margin(room_of), margin(team_of), rng, cell_load)
+    if quotas is None:  # גיבוי: רק חדרים
+        team_of = lambda p: None  # noqa: E731
+        avail_cell = {}
+        for p in available:
+            avail_cell[group(p)] = avail_cell.get(group(p), 0) + 1
+        quotas = {(r, None): q for r, q in margin(room_of).items()}
     for lk in valid_locks:
         quotas[group(by_id[lk.person_id])] -= 1
-    remaining_by_room: dict = {}
+    remaining: dict = {}
     for p in free_people:
-        remaining_by_room[group(p)] = remaining_by_room.get(group(p), 0) + 1
-    free_rows: list = []  # room_id לכל מקום פנוי
-    for g, n in remaining_by_room.items():
+        remaining[group(p)] = remaining.get(group(p), 0) + 1
+    free_rows: list = []  # (room_id, team_id) לכל מקום פנוי
+    for g, n in remaining.items():
         free_rows.extend([g] * max(0, n - max(0, quotas.get(g, 0))))
     n_people = len(free_people)
     max_free = max(0, n_people - min(len(slots), n_people))
@@ -289,10 +353,14 @@ def assign(
                     c += FAIR_WEIGHT * base[j] + SECTOR_WEIGHT * norm.sector(p.id, s.id)
                 cost[i, j] = c
             cost[i, n_people + i] = SHORTAGE  # דמה "חסר" ייעודי למקום
-        for k, g in enumerate(free_rows):
+        for k, (gr, gt) in enumerate(free_rows):
             i = n_slots + k
             for j, p in enumerate(free_people):
-                cost[i, j] = rnd[i, j] * 1e-3 + (0.0 if group(p) == g else ROOM_PENALTY)
+                cost[i, j] = (
+                    rnd[i, j] * 1e-3
+                    + (0.0 if room_of(p) == gr else ROOM_PENALTY)
+                    + (0.0 if team_of(p) == gt else TEAM_PENALTY)
+                )
         rows, cols = linear_sum_assignment(cost[:n_rows, :n_cols])
     else:
         rows, cols = [], []

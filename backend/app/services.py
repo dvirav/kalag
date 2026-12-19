@@ -18,6 +18,7 @@ DEFAULT_SETTINGS = {
     "absence_reasons": ABSENCE_REASONS,
     "balance": True,
     "balance_rooms": True,
+    "balance_teams": True,
 }
 
 
@@ -147,6 +148,7 @@ def run_draw(
     if balance is None:
         balance = bool(cfg.get("balance", True))
     balance_rooms = bool(cfg.get("balance_rooms", True))
+    balance_teams = bool(cfg.get("balance_teams", True))
     absences = _validate_absences(db, absences)
 
     teams = [alg.Named(t.id, t.name) for t in ordered(db, m.Team)]
@@ -163,7 +165,7 @@ def run_draw(
         people, alg_sectors, teams, rooms,
         absent={a.person_id for a in absences},
         history=history, seed=seed, balance=balance, balance_rooms=balance_rooms,
-        locks=locks,
+        balance_teams=balance_teams, locks=locks,
     )
 
     draw.settings_snapshot = {
@@ -172,6 +174,7 @@ def run_draw(
         "seed": res.seed,
         "balance": balance,
         "balance_rooms": balance_rooms,
+        "balance_teams": balance_teams,
     }
     draw.assignments.clear()
     draw.absences.clear()
@@ -296,14 +299,14 @@ def draw_out(db: Session, draw: m.Draw, *, public: bool = False) -> s.DrawOut:
             )
             for a in asg
         ],
-        absences=[s.AbsenceIn(person_id=a.person_id, reason=a.reason) for a in draw.absences],
-        free=free,
+        # צופים (בלי קוד) רואים רק את השיבוץ — לא מי לא משתתף (וסיבתו) ולא מי פנוי
+        absences=[] if public else [s.AbsenceIn(person_id=a.person_id, reason=a.reason) for a in draw.absences],
+        free=[] if public else free,
         shortages=shortages,
         violations=[] if public else compute_violations(db, draw),
     )
     if public:
-        involved = assigned | absent | set(free)
-        people = db.scalars(select(m.Person).where(m.Person.id.in_(involved)))
+        people = db.scalars(select(m.Person).where(m.Person.id.in_(assigned)))
         out.people = [
             {"id": p.id, "display_name": p.display_name, "team_id": p.team_id, "room_id": p.room_id}
             for p in people
