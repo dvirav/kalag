@@ -1,0 +1,257 @@
+import datetime as dt
+
+
+def today():
+    return dt.date(2026, 12, 20).isoformat()
+
+
+# ------------------------------------------------------------------ הרשאות
+
+
+def test_no_names_without_code(client):
+    for path in ["/api/roster", "/api/draws", "/api/stats"]:
+        r = client.get(path)
+        assert r.status_code == 401, path
+        assert "אלון" not in r.text
+    assert client.get("/api/me").json() == {"editor": False}
+
+
+def test_wrong_code_and_rate_limit(client):
+    for _ in range(5):
+        assert client.post("/api/auth", json={"code": "0000"}).status_code == 401
+    r = client.post("/api/auth", json={"code": "4321"})
+    assert r.status_code == 429  # גם הקוד הנכון נחסם אחרי 5 כישלונות
+
+
+def test_login_sets_cookie(editor):
+    assert editor.get("/api/me").json() == {"editor": True}
+    r = editor.get("/api/roster")
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data["people"]) == 47
+    assert len(data["teams"]) == 4 and len(data["rooms"]) == 6
+    assert [x["name"] for x in data["sectors"]][:2] == ["חדר", "כיתה"]
+    assert "dusty" not in data["sectors"][0]
+    assert data["settings"]["absence_reasons"] == ["רוחב", "גימלים", "לא בבסיס", "אחר"]
+
+
+def test_forged_cookie_rejected(client):
+    client.cookies.set("misdar_edit", "eyJlZGl0Ijp0cnVlfQ.fake.sig")
+    assert client.get("/api/roster").status_code == 401
+
+
+# ------------------------------------------------------------------ ייבוא
+
+
+def test_import_dry_run_then_apply(editor):
+    text = "שם\tצוות\tחדר\nאלון\tממן\t110\nחדש אחד\tצוות שביט\tחדר 203\nשבור\tממן\n\nחדש אחד, ברנגה, 111\nזר, צוות חדש, 999\n"
+    r = editor.put("/api/roster/import?dry_run=1", json={"text": text})
+    assert r.status_code == 200
+    out = r.json()
+    st = [row["status"] for row in out["rows"]]
+    assert st[0] == "skip"
+    assert "error" in st  # "שבור" — חסר חדר; כפילות "חדש אחד"
+    assert out["new_teams"] == ["חדש"]  # הקידומת "צוות" מוסרת
+    assert out["new_rooms"] == ["999"]
+    assert out["applied"] is False
+    # עדיין 47
+    assert len(editor.get("/api/roster").json()["people"]) == 47
+
+    r = editor.put("/api/roster/import", json={"text": text})
+    assert r.json()["applied"] is True
+    roster = editor.get("/api/roster").json()
+    names = {p["display_name"]: p for p in roster["people"]}
+    assert "חדש אחד" in names and "זר" in names
+    room = {x["id"]: x["name"] for x in roster["rooms"]}
+    assert room[names["חדש אחד"]["room_id"]] == "203"
+
+
+def test_import_deactivate_missing(editor):
+    r = editor.put("/api/roster/import", json={"text": "אלון,שביט,110", "deactivate_missing": True})
+    assert len(r.json()["deactivated"]) == 46
+    active = [p for p in editor.get("/api/roster").json()["people"] if p["active"]]
+    assert [p["display_name"] for p in active] == ["אלון"]
+
+
+# ------------------------------------------------------------------ הגרלה מקצה לקצה
+
+
+def _create(editor, **kw):
+    body = {"target_date": today(), **kw}
+    r = editor.post("/api/draws", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_draw_defaults(editor):
+    d = _create(editor, seed=1)
+    assert d["status"] == "draft"
+    assert len(d["assignments"]) == 32
+    assert len(d["free"]) == 15
+    assert d["shortages"] == [] and d["violations"] == []
+    assert d["share_token"] and len(d["share_token"]) >= 16
+    # רק גזרות פעילות עם מנקים מקבלות שיבוץ
+    used = {a["sector_id"] for a in d["assignments"]}
+    names = {x["id"]: x["name"] for x in d["sectors"]}
+    assert {names[i] for i in used} == {"חדר", "כיתה", "דק צוערים ורחבה", "מתחם קמ״נים"}
+
+
+def test_draw_with_absences_and_overrides(editor):
+    roster = editor.get("/api/roster").json()
+    pids = [p["id"] for p in roster["people"]]
+    sec = {x["name"]: x["id"] for x in roster["sectors"]}
+    absences = [{"person_id": pids[0], "reason": "רוחב"}, {"person_id": pids[1], "reason": "סיבה חופשית"}]
+    sectors = [{"sector_id": sec["מגורים"], "cleaners": 3, "standers": 1}]
+    d = _create(editor, absences=absences, sectors=sectors, seed=3)
+    assigned = {a["person_id"] for a in d["assignments"]}
+    assert not assigned & {pids[0], pids[1]}
+    assert sum(1 for a in d["assignments"] if a["sector_id"] == sec["מגורים"]) == 3
+    assert len(d["absences"]) == 2
+    assert len(assigned) + len(d["free"]) == 45
+
+
+def test_standers_gt_cleaners_rejected(editor):
+    roster = editor.get("/api/roster").json()
+    sid = roster["sectors"][0]["id"]
+    r = editor.post("/api/draws", json={"target_date": today(), "sectors": [{"sector_id": sid, "cleaners": 1, "standers": 2}]})
+    assert r.status_code == 422
+
+
+def test_swap_with_violation_warns_then_undo(editor):
+    d = _create(editor, seed=5)
+    room_asg = [a for a in d["assignments"] if a["unit_key"].startswith("room:")]
+    a, b = room_asg[0], next(x for x in room_asg if x["unit_key"] != room_asg[0]["unit_key"])
+    before = d["assignments"]
+    swapped = []
+    for x in before:
+        y = dict(x)
+        if x["person_id"] == a["person_id"]:
+            y["person_id"], y["manual"] = b["person_id"], True
+        elif x["person_id"] == b["person_id"]:
+            y["person_id"], y["manual"] = a["person_id"], True
+        swapped.append(y)
+    r = editor.put(f"/api/draws/{d['id']}/state", json={"assignments": swapped})
+    assert r.status_code == 200
+    v = r.json()["violations"]
+    assert len(v) == 2 and all("לא גר" in x for x in v)
+    # undo = שליחת המצב הקודם
+    r = editor.put(f"/api/draws/{d['id']}/state", json={"assignments": before})
+    assert r.json()["violations"] == []
+
+
+def test_duplicate_in_state_rejected(editor):
+    d = _create(editor, seed=6)
+    asg = d["assignments"]
+    asg[1] = {**asg[1], "person_id": asg[0]["person_id"]}
+    assert editor.put(f"/api/draws/{d['id']}/state", json={"assignments": asg}).status_code == 422
+
+
+def test_lock_then_redraw_keeps_locked(editor):
+    d = _create(editor, seed=7)
+    asg = d["assignments"]
+    for x in asg[:4]:
+        x["locked"] = True
+    editor.put(f"/api/draws/{d['id']}/state", json={"assignments": asg})
+    for seed in (11, 12, 13):
+        r = editor.post(f"/api/draws/{d['id']}/redraw", json={"seed": seed}).json()
+        locked = {(x["person_id"], x["unit_key"]) for x in r["assignments"] if x["locked"]}
+        assert locked == {(x["person_id"], x["unit_key"]) for x in asg[:4]}
+        assert len(r["assignments"]) == 32
+
+
+def test_finalize_counts_in_stats_and_history(editor):
+    stats0 = editor.get("/api/stats").json()
+    assert stats0["draws"] == 0
+    d1 = _create(editor, seed=8)
+    _create(editor, seed=9)  # טיוטה — לא נספרת
+    editor.patch(f"/api/draws/{d1['id']}", json={"status": "final", "note": "בוצע"})
+    st = editor.get("/api/stats").json()
+    assert st["draws"] == 1
+    by = {p["person_id"]: p for p in st["people"]}
+    assert sum(p["cleaned"] for p in st["people"]) == 32
+    assert sum(p["stood"] for p in st["people"]) == 6 + 1 + 5
+    assert all(p["attended"] == 1 for p in by.values())
+    lst = editor.get("/api/draws").json()
+    assert len(lst) == 2
+    assert {x["status"] for x in lst} == {"draft", "final"}
+
+
+def test_history_balances_next_draw(editor):
+    # 5 מסדרים סופיים ברצף — פער הניקיון לא עולה על 1–2
+    for i in range(5):
+        d = _create(editor, seed=100 + i)
+        editor.patch(f"/api/draws/{d['id']}", json={"status": "final"})
+    st = editor.get("/api/stats").json()
+    c = [p["cleaned"] for p in st["people"]]
+    assert max(c) - min(c) <= 2
+
+
+def test_delete_draw(editor):
+    d = _create(editor, seed=10)
+    assert editor.delete(f"/api/draws/{d['id']}").json() == {"deleted": True}
+    assert editor.get(f"/api/draws/{d['id']}").status_code == 404
+
+
+# ------------------------------------------------------------------ שיתוף
+
+
+def test_share_link_read_only(editor):
+    d = _create(editor, seed=12)
+    token = d["share_token"]
+    editor.post("/api/logout")
+    editor.cookies.clear()
+    r = editor.get(f"/api/share/{token}")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["share_token"] is None and data["seed"] is None
+    assert len(data["people"]) == 47  # רק מי שבמסדר
+    assert data["violations"] == []
+    assert editor.get("/api/share/not-a-real-token-xxxxx").status_code == 404
+    # עדיין אי אפשר לערוך
+    assert editor.patch(f"/api/draws/{d['id']}", json={"status": "final"}).status_code == 401
+
+
+def test_rotate_token(editor):
+    d = _create(editor, seed=13)
+    new = editor.post(f"/api/draws/{d['id']}/rotate-token").json()["share_token"]
+    assert new != d["share_token"]
+    assert editor.get(f"/api/share/{d['share_token']}").status_code == 404
+
+
+# ------------------------------------------------------------------ CRUD
+
+
+def test_crud_people_teams_sectors(editor):
+    roster = editor.get("/api/roster").json()
+    t = editor.post("/api/teams", json={"name": "צוות בדיקה"}).json()
+    assert editor.post("/api/teams", json={"name": "צוות בדיקה"}).status_code == 409
+    p = editor.post("/api/people", json={"display_name": "  בודק  ", "team_id": t["id"], "room_id": roster["rooms"][0]["id"]}).json()
+    assert p["display_name"] == "בודק"
+    assert editor.delete(f"/api/teams/{t['id']}").status_code == 409  # יש בו צוער
+    editor.patch(f"/api/people/{p['id']}", json={"active": False})
+    assert editor.delete(f"/api/people/{p['id']}").json() == {"deleted": True}
+    assert editor.delete(f"/api/teams/{t['id']}").json() == {"deleted": True}
+
+    s = editor.post("/api/sectors", json={"name": "מטבח", "scope": "all", "cleaners": 3, "standers": 1, "icon": "utensils", "color": "#ff0000"}).json()
+    assert s["order"] > 0
+    assert editor.patch(f"/api/sectors/{s['id']}", json={"standers": 5}).status_code == 422
+    editor.put("/api/sectors/defaults", json=[{"sector_id": s["id"], "cleaners": 4, "standers": 2}])
+    got = next(x for x in editor.get("/api/roster").json()["sectors"] if x["id"] == s["id"])
+    assert (got["cleaners"], got["standers"]) == (4, 2)
+
+
+def test_person_with_history_is_deactivated_not_deleted(editor):
+    d = _create(editor, seed=14)
+    pid = d["assignments"][0]["person_id"]
+    assert editor.delete(f"/api/people/{pid}").json() == {"deleted": False, "deactivated": True}
+
+
+def test_settings_reasons(editor):
+    r = editor.put("/api/settings", json={"absence_reasons": ["רוחב", "  ", "תורנות", "רוחב"]})
+    assert r.json()["absence_reasons"] == ["רוחב", "תורנות"]
+    assert editor.put("/api/settings", json={"absence_reasons": []}).status_code == 422
+
+
+def test_spa_fallback_and_api_404(client):
+    assert client.get("/api/nope").status_code == 404
+    assert client.get("/api/health").json() == {"ok": True}
