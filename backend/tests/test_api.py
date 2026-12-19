@@ -290,7 +290,7 @@ def test_every_write_route_requires_code(client):
 
     open_routes = {("POST", "/api/auth"), ("POST", "/api/logout"), ("GET", "/api/me"),
                    ("GET", "/api/health"), ("GET", "/api/share/{token}"), ("GET", "/api/public/latest"),
-                   ("GET", "/api/public/dgashim")}
+                   ("GET", "/api/public/important")}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         for method in ops:
@@ -358,20 +358,20 @@ def test_public_latest_shows_only_published(editor):
 # ------------------------------------------------------------------ דגשים למסדר
 
 
-def test_dgashim_public_read_editor_write(editor):
+def test_important_public_read_editor_write(editor):
     anon = editor.__class__(editor.app)
-    areas = anon.get("/api/public/dgashim").json()
+    areas = anon.get("/api/public/important").json()
     assert [a["name"] for a in areas] == ["חדר", "מגורים", "מתחם קמ״נים", "מתחם חוץ קמ״נים", "דק צוערים", "רחבה"]
     assert all(a["text"] == "" and a["updated_at"] is None for a in areas)
     # בלי קוד אי אפשר לערוך
-    assert anon.put("/api/dgashim/room", json={"text": "x"}).status_code == 401
-    r = editor.put("/api/dgashim/room", json={"text": "  מיטות מסודרות  \nאין אבק על המדפים\n\n\n"})
+    assert anon.put("/api/important/room", json={"text": "x"}).status_code == 401
+    r = editor.put("/api/important/room", json={"text": "  מיטות מסודרות  \nאין אבק על המדפים\n\n\n"})
     assert r.status_code == 200
     assert r.json()["text"] == "מיטות מסודרות\nאין אבק על המדפים" and r.json()["updated_at"]
-    room = next(a for a in anon.get("/api/public/dgashim").json() if a["key"] == "room")
+    room = next(a for a in anon.get("/api/public/important").json() if a["key"] == "room")
     assert room["text"] == "מיטות מסודרות\nאין אבק על המדפים"
     # עדכון חוזר דורס, ומתחם לא קיים — 404
-    editor.put("/api/dgashim/room", json={"text": "רק זה"})
-    assert anon.get("/api/public/dgashim").json()[0]["text"] == "רק זה"
-    assert editor.put("/api/dgashim/nope", json={"text": "x"}).status_code == 404
-    assert editor.put("/api/dgashim/room", json={"text": "x" * 8001}).status_code == 422
+    editor.put("/api/important/room", json={"text": "רק זה"})
+    assert anon.get("/api/public/important").json()[0]["text"] == "רק זה"
+    assert editor.put("/api/important/nope", json={"text": "x"}).status_code == 404
+    assert editor.put("/api/important/room", json={"text": "x" * 8001}).status_code == 422

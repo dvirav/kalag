@@ -13,7 +13,7 @@ from . import services as sv
 from .auth import editor
 from .db import get_db
 from .importer import parse_and_apply
-from .seed_data import DGASHIM_AREAS
+from .seed_data import IMPORTANT_AREAS
 
 router = APIRouter(dependencies=[editor])
 public = APIRouter()
@@ -381,38 +381,38 @@ def stats(db: Session = Depends(get_db)):
 # ------------------------------------------------------------------ דגשים למסדר
 
 
-def _dgashim_out(db: Session) -> list[s.DagashOut]:
-    rows = {r.area: r for r in db.scalars(select(m.Dagash))}
+def _important_out(db: Session) -> list[s.ImportantOut]:
+    rows = {r.area: r for r in db.scalars(select(m.Important))}
     return [
-        s.DagashOut(
+        s.ImportantOut(
             key=key, name=name, icon=icon, color=color,
             text=rows[key].text if key in rows else "",
             updated_at=rows[key].updated_at if key in rows else None,
         )
-        for key, name, icon, color in DGASHIM_AREAS
+        for key, name, icon, color in IMPORTANT_AREAS
     ]
 
 
-@router.put("/dgashim/{key}", response_model=s.DagashOut)
-def put_dagash(key: str, body: s.DagashIn, db: Session = Depends(get_db)):
-    if key not in {a[0] for a in DGASHIM_AREAS}:
+@router.put("/important/{key}", response_model=s.ImportantOut)
+def put_important(key: str, body: s.ImportantIn, db: Session = Depends(get_db)):
+    if key not in {a[0] for a in IMPORTANT_AREAS}:
         raise HTTPException(404, "אין מתחם כזה")
     # שורות ריקות בסוף ורווחים בקצות השורות לא נשמרים
     text = "\n".join(line.rstrip() for line in body.text.strip().splitlines())
-    row = db.get(m.Dagash, key)
+    row = db.get(m.Important, key)
     if row is None:
-        row = m.Dagash(area=key)
+        row = m.Important(area=key)
         db.add(row)
     row.text = text
     row.updated_at = m.utcnow()
     db.commit()
-    return next(d for d in _dgashim_out(db) if d.key == key)
+    return next(d for d in _important_out(db) if d.key == key)
 
 
-@public.get("/public/dgashim", response_model=list[s.DagashOut])
-def public_dgashim(db: Session = Depends(get_db)):
+@public.get("/public/important", response_model=list[s.ImportantOut])
+def public_important(db: Session = Depends(get_db)):
     """הדגשים לכל המתחמים — לכולם, גם בלי קוד (אין בהם שמות)."""
-    return _dgashim_out(db)
+    return _important_out(db)
 
 
 # ------------------------------------------------------------------ שיתוף (ציבורי)

@@ -1,0 +1,7 @@
+{
+  "name": "misdar-qr-posters",
+  "private": true,
+  "description": "QR + קובץ Word להדפסה לכל מתחם של הדגשים למסדר",
+  "scripts": { "make": "node make.js" },
+  "dependencies": { "docx": "^9.5.0", "qrcode": "^1.5.4" }
+}

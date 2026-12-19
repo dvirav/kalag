@@ -130,7 +130,7 @@ export interface Stats {
   sectors: { id: number; name: string; color: string; icon: string }[];
 }
 
-export interface DagashArea {
+export interface ImportantArea {
   key: string;
   name: string;
   icon: string;

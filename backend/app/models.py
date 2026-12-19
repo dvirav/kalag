@@ -115,10 +115,10 @@ class Setting(Base):
     value: Mapped[dict | list | str | int | bool | None] = mapped_column(JSON)
 
 
-class Dagash(Base):
-    """דגשים למסדר לכל מתחם (רשימת המתחמים קבועה ב-seed_data.DGASHIM_AREAS)."""
+class Important(Base):
+    """דגשים למסדר לכל מתחם (רשימת המתחמים קבועה ב-seed_data.IMPORTANT_AREAS)."""
 
-    __tablename__ = "dgashim"
+    __tablename__ = "important"
     area: Mapped[str] = mapped_column(String(30), primary_key=True)
     text: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

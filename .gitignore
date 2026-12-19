@@ -21,3 +21,6 @@ names*
 node_modules/
 dist/
 *.tsbuildinfo
+
+# קבצי QR להדפסה (נוצרים ע"י tools/qr-posters)
+tools/qr-posters/out/

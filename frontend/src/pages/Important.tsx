@@ -4,16 +4,16 @@ import { api } from "../api";
 import { MenuButton } from "../components/Menu";
 import { Icon } from "../icons";
 import { useApp } from "../store";
-import type { DagashArea } from "../types";
+import type { ImportantArea } from "../types";
 import { tileColor } from "../util";
 
 /** דגשים למסדר: כפתור לכל מתחם. כולם רואים; רק העורך משנה. */
 
-function useDgashim() {
-  const [areas, setAreas] = useState<DagashArea[] | null>(null);
+function useImportant() {
+  const [areas, setAreas] = useState<ImportantArea[] | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    api.dgashim().then(setAreas).catch((e) => setErr((e as Error).message));
+    api.important().then(setAreas).catch((e) => setErr((e as Error).message));
   }, []);
   return { areas, setAreas, err };
 }
@@ -53,8 +53,8 @@ function BackLink({ to, label }: { to: string; label: string }) {
   );
 }
 
-export function DgashimHome({ editor }: { editor: boolean }) {
-  const { areas, err } = useDgashim();
+export function ImportantHome({ editor }: { editor: boolean }) {
+  const { areas, err } = useImportant();
   return (
     <div className="page narrow">
       <div className="topbar">
@@ -70,7 +70,7 @@ export function DgashimHome({ editor }: { editor: boolean }) {
           {areas.map((a) => {
             const n = countItems(a.text);
             return (
-              <Link key={a.key} to={`/dgashim/${a.key}`} className="area-btn" style={{ background: tileColor(a.color) }}>
+              <Link key={a.key} to={`/important/${a.key}`} className="area-btn" style={{ background: tileColor(a.color) }}>
                 <Icon name={a.icon} size={30} />
                 <span className="an">{a.name}</span>
                 <span className="ac">{n ? `${n} דגשים` : "עוד אין דגשים"}</span>
@@ -84,9 +84,9 @@ export function DgashimHome({ editor }: { editor: boolean }) {
   );
 }
 
-export function DgashimArea({ editor }: { editor: boolean }) {
+export function ImportantAreaPage({ editor }: { editor: boolean }) {
   const { key } = useParams();
-  const { areas, setAreas, err } = useDgashim();
+  const { areas, setAreas, err } = useImportant();
   const { toast } = useApp();
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,7 +100,7 @@ export function DgashimArea({ editor }: { editor: boolean }) {
     if (!area || draft == null) return;
     setBusy(true);
     try {
-      const saved = await api.putDagash(area.key, draft);
+      const saved = await api.putImportant(area.key, draft);
       setAreas((list) => list && list.map((a) => (a.key === saved.key ? saved : a)));
       setDraft(null);
       toast("הדגשים נשמרו");
@@ -117,7 +117,7 @@ export function DgashimArea({ editor }: { editor: boolean }) {
     <div className="page narrow">
       <div className="topbar">
         <div className="row" style={{ flexWrap: "nowrap", gap: 12 }}>
-          <BackLink to="/dgashim" label="חזרה לכל המתחמים" />
+          <BackLink to="/important" label="חזרה לכל המתחמים" />
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <span className="kicker">דגשים למסדר</span>
             <h1>{area?.name ?? (areas ? "אין מתחם כזה" : "")}</h1>
@@ -131,7 +131,7 @@ export function DgashimArea({ editor }: { editor: boolean }) {
       {area && draft == null && (
         <>
           {blocks.length ? (
-            <div className="card dgashim">
+            <div className="card important">
               {blocks.map((b, i) =>
                 b.kind === "head"
                   ? <h3 key={i}>{b.text}</h3>
@@ -155,8 +155,8 @@ export function DgashimArea({ editor }: { editor: boolean }) {
 
       {area && draft != null && (
         <div className="result">
-          <label htmlFor="dg" className="small">דגשים ל{area.name}</label>
-          <textarea id="dg" className="input" dir="rtl" autoFocus value={draft} maxLength={8000}
+          <label htmlFor="imp" className="small">דגשים ל{area.name}</label>
+          <textarea id="imp" className="input" dir="rtl" autoFocus value={draft} maxLength={8000}
             style={{ minHeight: 280 }} onChange={(e) => setDraft(e.target.value)}
             placeholder={"שורה לכל דגש. לדוגמה:\nמיטות:\nשמיכה מתוחה בלי קמטים\nאין חפצים מתחת למיטה"} />
           <p className="hint" style={{ margin: 0 }}>שורה לכל דגש. שורה שנגמרת בנקודתיים (:) תהיה כותרת.</p>
@@ -170,7 +170,7 @@ export function DgashimArea({ editor }: { editor: boolean }) {
       {others.length > 0 && draft == null && (
         <div className="off-pills" aria-label="מתחמים אחרים">
           {others.map((a) => (
-            <Link key={a.key} to={`/dgashim/${a.key}`} className="off-pill area-pill" style={{ textDecoration: "none" }}>
+            <Link key={a.key} to={`/important/${a.key}`} className="off-pill area-pill" style={{ textDecoration: "none" }}>
               <span className="dot" style={{ background: tileColor(a.color) }} />{a.name}
             </Link>
           ))}
@@ -181,9 +181,9 @@ export function DgashimArea({ editor }: { editor: boolean }) {
 }
 
 /** כפתור הכניסה לדגשים — במסך הראשי של הצופים */
-export function DgashimLink() {
+export function ImportantLink() {
   return (
-    <Link to="/dgashim" className="menu-item dg-link">
+    <Link to="/important" className="menu-item imp-link">
       <Icon name="list" />דגשים למסדר<span className="grow" /><Icon name="back" size={18} className="flip" />
     </Link>
   );

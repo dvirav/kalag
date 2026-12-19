@@ -4,7 +4,7 @@ import { api, ApiError } from "../api";
 import PublicDraw from "../components/PublicDraw";
 import { Icon } from "../icons";
 import type { Draw } from "../types";
-import { DgashimLink } from "./Dgashim";
+import { ImportantLink } from "./Important";
 
 /** מה שרואה מי שנכנס בלי קוד: המסדר האחרון שפורסם. */
 export default function PublicHome() {
@@ -31,12 +31,12 @@ export default function PublicHome() {
     <Link to="/login" className="btn" style={{ textDecoration: "none" }}><Icon name="lock" size={18} />כניסת עורך</Link>
   );
 
-  if (state === "ok" && draw) return <PublicDraw draw={draw} headerAction={editorBtn}><DgashimLink /></PublicDraw>;
+  if (state === "ok" && draw) return <PublicDraw draw={draw} headerAction={editorBtn}><ImportantLink /></PublicDraw>;
   if (state === "loading") return null;
   return (
     <div className="page narrow">
       <div className="topbar"><h1>מסדר</h1>{editorBtn}</div>
-      <DgashimLink />
+      <ImportantLink />
       <div className="empty">
         <Icon name="calendar" size={52} stroke={1.5} />
         <h2>{state === "none" ? "עוד לא פורסם מסדר" : err}</h2>

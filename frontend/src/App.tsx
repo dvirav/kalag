@@ -9,7 +9,7 @@ import RosterPage from "./pages/RosterPage";
 import History from "./pages/History";
 import SharePage from "./pages/SharePage";
 import PublicHome from "./pages/PublicHome";
-import { DgashimArea, DgashimHome } from "./pages/Dgashim";
+import { ImportantAreaPage, ImportantHome } from "./pages/Important";
 
 export default function App() {
   return (
@@ -52,8 +52,8 @@ function Shell() {
     return (
       <Routes>
         <Route path="/login" element={<Login onDone={() => { setEditor(true); nav("/"); }} />} />
-        <Route path="/dgashim" element={<DgashimHome editor={false} />} />
-        <Route path="/dgashim/:key" element={<DgashimArea editor={false} />} />
+        <Route path="/important" element={<ImportantHome editor={false} />} />
+        <Route path="/important/:key" element={<ImportantAreaPage editor={false} />} />
         <Route path="*" element={<PublicHome />} />
       </Routes>
     );
@@ -66,8 +66,8 @@ function Shell() {
       <Route path="/draws/:id" element={<DrawPage />} />
       <Route path="/roster" element={<RosterPage />} />
       <Route path="/history" element={<History />} />
-      <Route path="/dgashim" element={<DgashimHome editor />} />
-      <Route path="/dgashim/:key" element={<DgashimArea editor />} />
+      <Route path="/important" element={<ImportantHome editor />} />
+      <Route path="/important/:key" element={<ImportantAreaPage editor />} />
       <Route path="*" element={<Today />} />
     </Routes>
   );

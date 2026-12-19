@@ -303,14 +303,14 @@ tr.st-update td:first-child { color: var(--accent); font-weight: 600; }
 .area-btn .ac { font-size: 13px; opacity: 0.85; }
 .area-btn:active { transform: scale(0.98); }
 .sq.big { width: 44px; height: 44px; border-radius: 12px; }
-.card.dgashim { padding: 16px; gap: 6px; }
-.card.dgashim h3 { font-size: 17px; font-weight: 700; margin-top: 8px; }
-.card.dgashim h3:first-child { margin-top: 0; }
-.card.dgashim ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
-.card.dgashim li::marker { color: var(--muted); }
+.card.important { padding: 16px; gap: 6px; }
+.card.important h3 { font-size: 17px; font-weight: 700; margin-top: 8px; }
+.card.important h3:first-child { margin-top: 0; }
+.card.important ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
+.card.important li::marker { color: var(--muted); }
 .area-pill { color: var(--ink); border-style: solid; }
-.dg-link { font-weight: 600; }
-.dg-link .grow { flex: 1; }
+.imp-link { font-weight: 600; }
+.imp-link .grow { flex: 1; }
 .flip { transform: scaleX(-1); }
 
 /* מכונת מזל */

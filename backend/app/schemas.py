@@ -273,7 +273,7 @@ class StatsOut(BaseModel):
 # ------------------------------------------------------------------ דגשים למסדר
 
 
-class DagashOut(BaseModel):
+class ImportantOut(BaseModel):
     key: str
     name: str
     icon: str
@@ -282,5 +282,5 @@ class DagashOut(BaseModel):
     updated_at: Optional[dt.datetime]
 
 
-class DagashIn(BaseModel):
+class ImportantIn(BaseModel):
     text: str = Field(max_length=8000)

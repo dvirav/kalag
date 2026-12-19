@@ -18,7 +18,7 @@ SECTORS = [
 ]
 
 # מתחמי הדגשים למסדר: (מפתח, שם, icon, color). הסדר כאן = הסדר במסך.
-DGASHIM_AREAS = [
+IMPORTANT_AREAS = [
     ("room", "חדר", "bed", "#1d4ed8"),
     ("living", "מגורים", "home", "#db2777"),
     ("kamanim", "מתחם קמ״נים", "building", "#16a34a"),
