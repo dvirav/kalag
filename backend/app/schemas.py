@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Scope = Literal["all", "team", "room"]
 
@@ -73,17 +73,10 @@ class SectorIn(BaseModel):
     scope: Scope = "all"
     units: int = Field(default=1, ge=1, le=20)
     cleaners: int = Field(default=0, ge=0, le=60)
-    standers: int = Field(default=0, ge=0, le=60)
     icon: str = "broom"
     color: str = Field(default="#1d4ed8", pattern=r"^#[0-9a-fA-F]{6}$")
     order: Optional[int] = None
     enabled: bool = True
-
-    @model_validator(mode="after")
-    def _standers_le_cleaners(self):
-        if self.standers > self.cleaners:
-            raise ValueError("מספר העומדים לא יכול להיות גדול ממספר המנקים")
-        return self
 
 
 class SectorPatch(BaseModel):
@@ -91,7 +84,6 @@ class SectorPatch(BaseModel):
     scope: Optional[Scope] = None
     units: Optional[int] = Field(default=None, ge=1, le=20)
     cleaners: Optional[int] = Field(default=None, ge=0, le=60)
-    standers: Optional[int] = Field(default=None, ge=0, le=60)
     icon: Optional[str] = None
     color: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     order: Optional[int] = None
@@ -104,7 +96,6 @@ class SectorOut(ORM):
     scope: Scope
     units: int
     cleaners: int
-    standers: int
     icon: str
     color: str
     order: int
@@ -159,14 +150,7 @@ class SettingsIn(BaseModel):
 class SectorSetting(BaseModel):
     sector_id: int
     cleaners: int = Field(ge=0, le=60)
-    standers: int = Field(ge=0, le=60)
     units: Optional[int] = Field(default=None, ge=1, le=20)
-
-    @model_validator(mode="after")
-    def _check(self):
-        if self.standers > self.cleaners:
-            raise ValueError("מספר העומדים לא יכול להיות גדול ממספר המנקים")
-        return self
 
 
 class AbsenceIn(BaseModel):
@@ -197,7 +181,6 @@ class AssignmentIO(BaseModel):
     sector_id: int
     unit_key: str
     unit_label: Optional[str] = None
-    is_stander: bool = False
     manual: bool = False
     locked: bool = False
 
@@ -232,7 +215,6 @@ class DrawSector(BaseModel):
     scope: Scope
     units: int
     cleaners: int
-    standers: int
     icon: str
     color: str
     unit_keys: list[list[Optional[str]]]  # [[key, label], ...]
@@ -277,7 +259,6 @@ class PersonStats(BaseModel):
     person_id: int
     attended: int
     cleaned: int
-    stood: int
     by_sector: dict[int, int]
     rate: Optional[float]  # ניקיונות למסדר שבו היה נוכח
 

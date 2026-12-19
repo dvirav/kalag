@@ -80,7 +80,6 @@ def compute_history(db: Session, exclude_draw_id: Optional[int] = None) -> dict:
         for a in d.assignments:
             h = hist.setdefault(a.person_id, alg.PersonHistory())
             h.cleaned += 1
-            h.stood += int(a.is_stander)
             h.by_sector[a.sector_id] = h.by_sector.get(a.sector_id, 0) + 1
     return hist
 
@@ -92,17 +91,17 @@ def _sector_configs(db: Session, overrides: Optional[list[s.SectorSetting]]) -> 
     """הגזרות הפעילות, עם המספרים של היום (אם נשלחו). מחזיר אובייקטים מנותקים."""
     sectors = [x for x in ordered(db, m.Sector) if x.enabled]
     by_id = {x.id: x for x in sectors}
-    vals = {x.id: (x.cleaners, x.standers, x.units) for x in sectors}
+    vals = {x.id: (x.cleaners, x.units) for x in sectors}
     for o in overrides or []:
         if o.sector_id not in by_id:
             raise HTTPException(422, f"גזרה {o.sector_id} לא קיימת או לא פעילה")
-        vals[o.sector_id] = (o.cleaners, o.standers, o.units or by_id[o.sector_id].units)
+        vals[o.sector_id] = (o.cleaners, o.units or by_id[o.sector_id].units)
     out = []
     for x in sectors:
-        c, st, u = vals[x.id]
+        c, u = vals[x.id]
         out.append(
             m.Sector(
-                id=x.id, name=x.name, scope=x.scope, units=u, cleaners=c, standers=st,
+                id=x.id, name=x.name, scope=x.scope, units=u, cleaners=c,
                 icon=x.icon, color=x.color, order=x.order, enabled=True,
             )
         )
@@ -112,12 +111,12 @@ def _sector_configs(db: Session, overrides: Optional[list[s.SectorSetting]]) -> 
 def _snapshot_sectors(sectors: list[m.Sector], teams, rooms) -> list[dict]:
     out = []
     for x in sectors:
-        a = alg.Sector(x.id, x.name, x.scope, x.cleaners, x.standers, x.units)
+        a = alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units)
         units = alg.build_units(a, teams, rooms)
         out.append(
             dict(
                 id=x.id, name=x.name, scope=x.scope, units=x.units, cleaners=x.cleaners,
-                standers=x.standers, icon=x.icon, color=x.color,
+                icon=x.icon, color=x.color,
                 unit_keys=[[u.key, u.label] for u in units],
             )
         )
@@ -156,7 +155,7 @@ def run_draw(
     people = [alg.Person(p.id, p.team_id, p.room_id) for p in people_rows]
     sectors = _sector_configs(db, sector_settings)
     alg_sectors = [
-        alg.Sector(x.id, x.name, x.scope, x.cleaners, x.standers, x.units) for x in sectors
+        alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units) for x in sectors
     ]
     history = compute_history(db, exclude_draw_id=draw.id) if balance else {}
 
@@ -181,8 +180,7 @@ def run_draw(
         draw.assignments.append(
             m.Assignment(
                 person_id=a.person_id, sector_id=a.sector_id, unit_key=a.unit_key,
-                unit_label=a.unit_label, is_stander=a.is_stander, locked=a.locked,
-                manual=False,
+                unit_label=a.unit_label, locked=a.locked, manual=False,
             )
         )
     for a in absences:
@@ -195,7 +193,7 @@ def new_token() -> str:
 
 def locks_of(draw: m.Draw) -> list[alg.Lock]:
     return [
-        alg.Lock(a.person_id, a.sector_id, a.unit_key, a.is_stander)
+        alg.Lock(a.person_id, a.sector_id, a.unit_key)
         for a in draw.assignments
         if a.locked
     ]
@@ -204,7 +202,7 @@ def locks_of(draw: m.Draw) -> list[alg.Lock]:
 def current_sector_settings(draw: m.Draw) -> list[s.SectorSetting]:
     return [
         s.SectorSetting(
-            sector_id=x["id"], cleaners=x["cleaners"], standers=x["standers"], units=x["units"]
+            sector_id=x["id"], cleaners=x["cleaners"], units=x["units"]
         )
         for x in draw.settings_snapshot.get("sectors", [])
     ]
@@ -218,7 +216,7 @@ def _alg_world(db: Session, snap_sectors: list[dict]):
     rooms = [alg.Named(r.id, r.name) for r in ordered(db, m.Room)]
     people = [alg.Person(p.id, p.team_id, p.room_id) for p in db.scalars(select(m.Person))]
     sectors = [
-        alg.Sector(x["id"], x["name"], x["scope"], x["cleaners"], x["standers"], x["units"])
+        alg.Sector(x["id"], x["name"], x["scope"], x["cleaners"], x["units"])
         for x in snap_sectors
     ]
     return people, sectors, teams, rooms
@@ -235,7 +233,7 @@ def compute_violations(db: Session, draw: m.Draw) -> list[str]:
         if a.sector_id not in sector_ids or (a.sector_id, a.unit_key) not in known_units:
             out.append(f"{names.get(a.person_id, a.person_id)} משובץ ליחידה שלא קיימת במסדר")
     as_alg = [
-        alg.Assignment(a.person_id, a.sector_id, a.unit_key, a.unit_label, a.is_stander, a.locked)
+        alg.Assignment(a.person_id, a.sector_id, a.unit_key, a.unit_label, a.locked)
         for a in draw.assignments
         if (a.sector_id, a.unit_key) in known_units
     ]
@@ -275,7 +273,6 @@ def draw_out(db: Session, draw: m.Draw, *, public: bool = False) -> s.DrawOut:
         key=lambda a: (
             sector_order.get(a.sector_id, 999),
             unit_order.get((a.sector_id, a.unit_key), 999),
-            not a.is_stander,
             a.id or 0,
         ),
     )
@@ -295,7 +292,7 @@ def draw_out(db: Session, draw: m.Draw, *, public: bool = False) -> s.DrawOut:
         assignments=[
             s.AssignmentIO(
                 person_id=a.person_id, sector_id=a.sector_id, unit_key=a.unit_key,
-                unit_label=a.unit_label, is_stander=a.is_stander, manual=a.manual, locked=a.locked,
+                unit_label=a.unit_label, manual=a.manual, locked=a.locked,
             )
             for a in asg
         ],

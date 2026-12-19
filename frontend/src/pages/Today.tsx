@@ -13,7 +13,7 @@ const KEY = "misdar.today.v1";
 interface Saved {
   date: string;
   time: string;
-  counts: Record<number, { c: number; s: number }>;
+  counts: Record<number, { c: number }>;
   absences: Record<number, string>;
   drawId: number | null;
 }
@@ -32,7 +32,7 @@ export default function Today() {
 
   const [date, setDate] = useState(saved?.date ?? defaultDrawDate());
   const [time, setTime] = useState(saved?.time ?? "");
-  const [counts, setCounts] = useState<Record<number, { c: number; s: number }>>(saved?.counts ?? {});
+  const [counts, setCounts] = useState<Record<number, { c: number }>>(saved?.counts ?? {});
   const [absences, setAbsences] = useState<Record<number, string>>(saved?.absences ?? {});
   const [drawId, setDrawId] = useState<number | null>(saved?.drawId ?? null);
   const [draw, setDraw] = useState<Draw | null>(null);
@@ -43,7 +43,7 @@ export default function Today() {
   const resultRef = useRef<HTMLDivElement>(null);
 
   const sectors = r.sectors.filter((s) => s.enabled);
-  const countOf = (s: Sector) => counts[s.id] ?? { c: s.cleaners, s: s.standers };
+  const countOf = (s: Sector) => counts[s.id] ?? { c: s.cleaners };
   const activePeople = r.people.filter((p) => p.active);
 
   useEffect(() => {
@@ -61,8 +61,8 @@ export default function Today() {
   const needed = sectors.reduce((n, s) => n + countOf(s).c * unitCount(s, r), 0);
   const free = available - needed;
 
-  function setCount(s: Sector, c: number, st: number) {
-    setCounts((m) => ({ ...m, [s.id]: { c, s: Math.min(st, c) } }));
+  function setCount(s: Sector, c: number) {
+    setCounts((m) => ({ ...m, [s.id]: { c } }));
   }
 
   function toggleAbsent(id: number) {
@@ -74,7 +74,7 @@ export default function Today() {
     });
   }
 
-  const settingsPayload = (): SectorSetting[] => sectors.map((s) => ({ sector_id: s.id, cleaners: countOf(s).c, standers: countOf(s).s }));
+  const settingsPayload = (): SectorSetting[] => sectors.map((s) => ({ sector_id: s.id, cleaners: countOf(s).c }));
   const absencePayload = (): Absence[] => absentIds.map((id) => ({ person_id: id, reason: absences[id] }));
 
   async function doDraw() {
@@ -183,19 +183,14 @@ export default function Today() {
           </div>
           <div className="tiles">
             {onTiles.map((s) => {
-              const { c, s: st } = countOf(s);
+              const { c } = countOf(s);
               return (
                 <div key={s.id} className="tile" style={{ background: tileColor(s.color) }}>
                   <div className="name"><Icon name={s.icon} /><span>{s.name} <span className="units">{unitsLabel(s, r)}</span></span></div>
                   <div className="pair">
                     <label>מנקים
-                      <select className="num-select" value={c} onChange={(e) => setCount(s, Number(e.target.value), st)}>
+                      <select className="num-select" value={c} onChange={(e) => setCount(s, Number(e.target.value))}>
                         {CLEANER_OPTS.map((n) => <option key={n} value={n}>{n}</option>)}
-                      </select>
-                    </label>
-                    <label>עומדים
-                      <select className={"num-select" + (st > 0 ? " stand" : " zero")} value={st} onChange={(e) => setCount(s, c, Number(e.target.value))}>
-                        {CLEANER_OPTS.slice(0, c + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                       </select>
                     </label>
                   </div>
@@ -207,7 +202,7 @@ export default function Today() {
             <>
               <div className="off-pills">
                 {offTiles.map((s) => (
-                  <button key={s.id} className="off-pill" onClick={() => setCount(s, Math.max(1, s.cleaners), s.standers)}>
+                  <button key={s.id} className="off-pill" onClick={() => setCount(s, Math.max(1, s.cleaners))}>
                     <span className="dot" style={{ background: tileColor(s.color) }} />{s.name}
                   </button>
                 ))}

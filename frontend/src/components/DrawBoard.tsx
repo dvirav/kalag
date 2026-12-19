@@ -40,16 +40,14 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick, s
     return pool[(id * 7919 + tick * 104729) % pool.length];
   };
 
-  const P = ({ id, stander, locked, showTeam, chip, idx = -1 }: { id: number; stander: boolean; locked?: boolean; showTeam?: boolean; chip?: boolean; idx?: number }) => {
+  const P = ({ id, locked, showTeam, chip, idx = -1 }: { id: number; locked?: boolean; showTeam?: boolean; chip?: boolean; idx?: number }) => {
     const spinning = idx >= 0 ? spinName(id, idx) : null;
     const anim = spinning ? " spinning" : spinT != null && idx >= 0 ? " landed" : "";
-    const cls = (chip ? "pchip" : "p") + (stander && !spinning ? " stander" : "") + (picked === id ? " picked" : "") + anim;
+    const cls = (chip ? "pchip" : "p") + (picked === id ? " picked" : "") + anim;
     const inner = (
       <>
-        {stander && !chip && !spinning && <span aria-hidden="true">★</span>}
         <span>{spinning ?? name(id)}</span>
         {showTeam && !spinning && teamName(id) && <span className="team">{teamName(id)}</span>}
-        {stander && <span className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}> עומד</span>}
         {locked && clickable && <Icon name="lock" size={14} className="lk" />}
       </>
     );
@@ -82,7 +80,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick, s
                   <div key={u.key} className={"unit" + (s.scope === "all" && u.people.length > 3 ? " wide" : "")}>
                     <span className="ul">{(u.label ?? "").replace(/^חדר |^צוות /, "")}</span>
                     {u.people.map((a) => (
-                      <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam={s.scope === "all"} idx={idx} />
+                      <P key={a.person_id} id={a.person_id} locked={a.locked} showTeam={s.scope === "all"} idx={idx} />
                     ))}
                     {u.missing > 0 && <span className="missing">חסר {u.missing}</span>}
                   </div>
@@ -91,7 +89,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick, s
             ) : (
               <div className="pchips">
                 {units[0].people.map((a) => (
-                  <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam chip idx={idx} />
+                  <P key={a.person_id} id={a.person_id} locked={a.locked} showTeam chip idx={idx} />
                 ))}
                 {units[0].missing > 0 && <span className="missing">חסר {units[0].missing}</span>}
               </div>
@@ -104,7 +102,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick, s
         <section className="card" aria-label="פנויים">
           <div className="card-title">פנויים <span className="muted">· {draw.free.length}</span></div>
           <div className="pchips">
-            {draw.free.map((id) => <P key={id} id={id} stander={false} showTeam chip />)}
+            {draw.free.map((id) => <P key={id} id={id} showTeam chip />)}
           </div>
         </section>
       )}
@@ -122,12 +120,11 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick, s
 }
 
 function ByTeam({ draw, people, teams, name }: { draw: Draw; people: Map<number, PersonLite>; teams: Team[]; name: (id: number) => string }) {
-  const what = new Map<number, { text: string; stander?: boolean; color?: string }>();
+  const what = new Map<number, { text: string; color?: string }>();
   for (const a of draw.assignments) {
     const s = draw.sectors.find((x) => x.id === a.sector_id);
     what.set(a.person_id, {
       text: (s?.name ?? "") + (a.unit_label && s?.scope !== "room" ? ` · ${a.unit_label}` : a.unit_label ? ` ${a.unit_label.replace(/^חדר /, "")}` : ""),
-      stander: a.is_stander,
       color: s ? tileColor(s.color) : undefined,
     });
   }
@@ -149,11 +146,10 @@ function ByTeam({ draw, people, teams, name }: { draw: Draw; people: Map<number,
               const w = what.get(id)!;
               return (
                 <div key={id} className="tr">
-                  <span style={{ fontWeight: w.stander ? 700 : 400 }}>{name(id)}</span>
+                  <span>{name(id)}</span>
                   <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                     {w.color && <span className="dot" style={{ background: w.color }} />}
                     <span className={w.color ? "" : "muted"}>{w.text}</span>
-                    {w.stander && <span className="badge" style={{ background: "var(--yellow)", color: "var(--yellow-ink)" }}>עומד</span>}
                   </span>
                 </div>
               );

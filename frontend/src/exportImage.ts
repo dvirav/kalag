@@ -14,8 +14,6 @@ const C = {
   ink: "#0b1020",
   muted: "#5b6685",
   chip: "#eef1f8",
-  yellow: "#ffd43b",
-  yellowInk: "#2a2100",
   red: "#c62828",
   redBg: "#fde2e2",
   line: "#e3e7f1",
@@ -28,7 +26,7 @@ const CHIP_FS = 34;
 const SUB_FS = 24;
 const LABEL_W = 170;
 
-type ChipKind = "normal" | "stander" | "missing";
+type ChipKind = "normal" | "missing";
 interface Chip { text: string; sub?: string; kind: ChipKind }
 interface Block { h: number; draw: (ctx: CanvasRenderingContext2D, y: number) => void; split?: boolean }
 
@@ -52,7 +50,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 
 function chipText(c: Chip) {
-  return c.kind === "stander" ? `${c.text} · עומד` : c.text;
+  return c.text;
 }
 
 function chipWidth(ctx: CanvasRenderingContext2D, c: Chip) {
@@ -93,19 +91,19 @@ function drawRows(ctx: CanvasRenderingContext2D, rows: { c: Chip; w: number }[][
     for (const { c, w } of row) {
       const left = x - w;
       rr(ctx, left, top, w, CHIP_H, 14);
-      ctx.fillStyle = c.kind === "stander" ? C.yellow : c.kind === "missing" ? C.redBg : C.chip;
+      ctx.fillStyle = c.kind === "missing" ? C.redBg : C.chip;
       ctx.fill();
       ctx.textBaseline = "middle";
       ctx.textAlign = "right";
       ctx.direction = "rtl";
       ctx.font = font(c.kind === "normal" ? 400 : 700, CHIP_FS);
-      ctx.fillStyle = c.kind === "stander" ? C.yellowInk : c.kind === "missing" ? C.red : C.ink;
+      ctx.fillStyle = c.kind === "missing" ? C.red : C.ink;
       const t = chipText(c);
       ctx.fillText(t, x - CHIP_PX, top + CHIP_H / 2 + 1);
       if (c.sub) {
         const tw = ctx.measureText(t).width;
         ctx.font = font(400, SUB_FS);
-        ctx.fillStyle = c.kind === "stander" ? "#6b5a00" : C.muted;
+        ctx.fillStyle = C.muted;
         ctx.fillText(c.sub, x - CHIP_PX - tw - 10, top + CHIP_H / 2 + 2);
       }
       x = left - CHIP_GAP;
@@ -167,14 +165,11 @@ function buildBlocks(ctx: CanvasRenderingContext2D, draw: Draw, info: NameInfo):
     const color = tileColor(s.color);
     const multi = s.unit_keys.length > 1;
     const unitRows = units.map((u) => {
-      const chips: Chip[] = u.people
-        .slice()
-        .sort((a, b) => Number(b.is_stander) - Number(a.is_stander))
-        .map((a) => ({
-          text: info.name(a.person_id),
-          sub: s.scope === "all" ? info.team(a.person_id) ?? undefined : undefined,
-          kind: a.is_stander ? "stander" : "normal",
-        }));
+      const chips: Chip[] = u.people.map((a) => ({
+        text: info.name(a.person_id),
+        sub: s.scope === "all" ? info.team(a.person_id) ?? undefined : undefined,
+        kind: "normal",
+      }));
       if (u.missing) chips.push({ text: `חסר ${u.missing}`, kind: "missing" });
       const rows = wrap(ctx, chips, multi ? inner - LABEL_W : inner);
       return { label: u.label, rows, h: rowsHeight(rows.length) };
@@ -260,16 +255,6 @@ function drawHeader(ctx: CanvasRenderingContext2D, draw: Draw, part: string) {
   ctx.fillStyle = C.ink;
   ctx.font = font(800, 64);
   ctx.fillText(titleDate(draw.target_date), W - PAD, 152);
-  // מקרא עומד
-  ctx.font = font(700, 26);
-  const t = "צהוב = עומד";
-  const tw = ctx.measureText(t).width;
-  rr(ctx, PAD, 104, tw + 28, 46, 12);
-  ctx.fillStyle = C.yellow;
-  ctx.fill();
-  ctx.fillStyle = C.yellowInk;
-  ctx.textBaseline = "middle";
-  ctx.fillText(t, PAD + tw + 14, 128);
 }
 
 function heightOf(blocks: Block[]) {

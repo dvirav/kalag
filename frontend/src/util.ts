@@ -93,7 +93,7 @@ export function drawToText(draw: Draw, info: NameInfo): string {
     for (const u of units) {
       const names = u.people.map((a) => {
         const team = s.scope === "all" ? info.team(a.person_id) : null;
-        return `${info.name(a.person_id)}${team ? ` (${team})` : ""}${a.is_stander ? " [עומד]" : ""}`;
+        return `${info.name(a.person_id)}${team ? ` (${team})` : ""}`;
       });
       if (u.missing) names.push(`[חסר ${u.missing}]`);
       lines.push((u.label ? `${u.label}: ` : "") + names.join(", "));

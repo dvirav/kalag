@@ -24,8 +24,8 @@ def world():
     rid = {r.name: r.id for r in rooms}
     people = [Person(i, tid[t], rid[r]) for i, (_, t, r) in enumerate(fake_roster())]
     sectors = [
-        Sector(i, name, scope, cleaners, standers, units)
-        for i, (name, scope, units, cleaners, standers, _, _) in enumerate(SECTORS)
+        Sector(i, name, scope, cleaners, units)
+        for i, (name, scope, units, cleaners, _, _) in enumerate(SECTORS)
     ]
     return people, sectors, teams, rooms
 
@@ -38,7 +38,7 @@ def check_hard(res, people, sectors, teams, rooms, absent=()):
     assert not set(ids) & set(res.free)
     avail = {p.id for p in people} - set(absent)
     assert set(ids) | set(res.free) == avail
-    # כל יחידה: מלאה או מדווחת כחוסר, ועומדים במספר הנכון
+    # כל יחידה: מלאה או מדווחת כחוסר
     sec = {s.id: s for s in sectors}
     per_unit = {}
     for a in res.assignments:
@@ -47,7 +47,6 @@ def check_hard(res, people, sectors, teams, rooms, absent=()):
     for (sid, key), lst in per_unit.items():
         s = sec[sid]
         assert len(lst) + short.get((sid, key), 0) == s.cleaners
-        assert sum(a.is_stander for a in lst) == min(s.standers, len(lst))
 
 
 # ------------------------------------------------------------------ בסיס
@@ -73,12 +72,10 @@ def test_every_room_gets_two_residents_and_class_two_from_team():
         mem = [a for a in res.assignments if a.sector_id == room_sec.id and a.unit_key == f"room:{r.id}"]
         assert len(mem) == 2
         assert all(by[a.person_id].room_id == r.id for a in mem)
-        assert sum(a.is_stander for a in mem) == 1
     for t in teams:
         mem = [a for a in res.assignments if a.sector_id == class_sec.id and a.unit_key == f"team:{t.id}"]
         assert len(mem) == 2
         assert all(by[a.person_id].team_id == t.id for a in mem)
-        assert not any(a.is_stander for a in mem)
 
 
 def test_seed_is_reproducible_and_random_without_seed():
@@ -97,11 +94,11 @@ def test_500_random_draws_respect_constraints(trial):
     # מסדר אקראי: נעדרים אקראיים, מספרים אקראיים, היסטוריה אקראית
     absent = set(rng.sample([p.id for p in people], rng.randint(0, 20)))
     sectors = [
-        Sector(s.id, s.name, s.scope, c := rng.randint(0, 9), rng.randint(0, c), rng.randint(1, 3) if s.scope == "all" else 1)
+        Sector(s.id, s.name, s.scope, rng.randint(0, 9), rng.randint(1, 3) if s.scope == "all" else 1)
         for s in sectors
     ]
     history = {
-        p.id: PersonHistory(att := rng.randint(0, 15), rng.randint(0, att), rng.randint(0, att), {})
+        p.id: PersonHistory(att := rng.randint(0, 15), rng.randint(0, att), {})
         for p in people
     }
     res = assign(
@@ -153,16 +150,12 @@ def test_locks_are_kept():
     first = assign(people, sectors, teams, rooms, seed=5)
     kamanim = next(s for s in sectors if s.name == "מתחם קמ״נים")
     keep = [a for a in first.assignments if a.sector_id == kamanim.id][:3]
-    locks = [Lock(a.person_id, a.sector_id, a.unit_key, a.is_stander) for a in keep]
+    locks = [Lock(a.person_id, a.sector_id, a.unit_key) for a in keep]
     for seed in range(20):
         res = assign(people, sectors, teams, rooms, seed=100 + seed, locks=locks)
         check_hard(res, people, sectors, teams, rooms)
         got = {(a.person_id, a.sector_id, a.unit_key) for a in res.assignments if a.locked}
         assert got == {(lk.person_id, lk.sector_id, lk.unit_key) for lk in locks}
-        for lk in locks:
-            a = next(x for x in res.assignments if x.person_id == lk.person_id)
-            if lk.is_stander:
-                assert a.is_stander
 
 
 def test_lock_of_absent_person_is_ignored():
@@ -193,7 +186,6 @@ def simulate(n_draws, seed, absent_fn=lambda rng, people: set(), balance=True):
         for a in res.assignments:
             h = hist[a.person_id]
             h.cleaned += 1
-            h.stood += int(a.is_stander)
             h.by_sector[a.sector_id] = h.by_sector.get(a.sector_id, 0) + 1
             r = next(p.room_id for p in people if p.id == a.person_id)
             load[r] = load.get(r, 0) + 1
@@ -207,8 +199,6 @@ def test_fairness_after_10_draws_gap_at_most_2(seed):
     people, hist, _ = simulate(10, seed)
     cleaned = [h.cleaned for h in hist.values()]
     assert max(cleaned) - min(cleaned) <= 2, sorted(cleaned)
-    stood = [h.stood for h in hist.values()]
-    assert max(stood) - min(stood) <= 2, sorted(stood)
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -251,7 +241,7 @@ def test_fairness_is_rate_based_with_absences(seed):
 
 def test_balance_off_is_pure_random():
     people, sectors, teams, rooms = world()
-    hist = {p.id: PersonHistory(10, 10 if p.id < 20 else 0, 0, {}) for p in people}
+    hist = {p.id: PersonHistory(10, 10 if p.id < 20 else 0, {}) for p in people}
     res = assign(people, sectors, teams, rooms, history=hist, seed=9, balance=False)
     check_hard(res, people, sectors, teams, rooms)
     heavy = sum(1 for a in res.assignments if a.person_id < 20)

@@ -15,10 +15,6 @@
     2 * (כמה ניקה, מנורמל לנוכחות) + 2 * (כמה ניקה את אותה גזרה, מנורמל) + random()
 עלות מקום פנוי: 0 לדייר החדר, ROOM_PENALTY לדייר של חדר אחר
 (אילוץ "רך": מאוזן כמעט תמיד, אבל לא חוסם פתרון).
-
-עומדים: כל יחידה מתפצלת למקומות "עומד" ו"מנקה". במקום "עומד" העלות כוללת גם
-    2 * (כמה עמד, מנורמל)
-כך מי שעמד הכי מעט הופך לעומד — באיזון גלובלי ולא רק בתוך היחידה.
 """
 
 from __future__ import annotations
@@ -38,7 +34,6 @@ SHORTAGE = 1e6  # השארת מקום ריק ("חסר")
 ROOM_PENALTY = 6.0  # צוער מחדר אחר "תופס" מקום פנוי של חדר אחר
 FAIR_WEIGHT = 2.0  # משקל ניקיון כולל
 SECTOR_WEIGHT = 2.0  # משקל ניקיון באותה גזרה
-STAND_WEIGHT = 2.0  # משקל עמידה (רק במקומות "עומד")
 
 
 # ---------------------------------------------------------------- קלט/פלט
@@ -67,7 +62,6 @@ class Sector:
     name: str
     scope: Scope
     cleaners: int
-    standers: int
     units: int = 1  # רלוונטי רק ל-scope="all"
     enabled: bool = True
 
@@ -82,7 +76,6 @@ class Named:
 class PersonHistory:
     attended: int = 0  # בכמה מסדרים סופיים היה זמין (לא נעדר)
     cleaned: int = 0  # כמה פעמים שובץ לגזרה כלשהי
-    stood: int = 0  # כמה פעמים היה עומד
     by_sector: dict = field(default_factory=dict)  # sector_id -> כמה פעמים
 
 
@@ -93,7 +86,6 @@ class Lock:
     person_id: Id
     sector_id: Id
     unit_key: str
-    is_stander: bool = False
 
 
 @dataclass(frozen=True)
@@ -102,7 +94,6 @@ class Assignment:
     sector_id: Id
     unit_key: str
     unit_label: Optional[str]
-    is_stander: bool
     locked: bool = False
 
 
@@ -154,7 +145,6 @@ class _Normalizer:
         self.max_att = max((h.attended for h in hs), default=0)
         tot_att = sum(h.attended for h in hs)
         self.mean_clean = sum(h.cleaned for h in hs) / tot_att if tot_att else 0.0
-        self.mean_stood = sum(h.stood for h in hs) / tot_att if tot_att else 0.0
         self.history = history
 
     def _scale(self, count: float, attended: int, mean_rate: float) -> float:
@@ -168,12 +158,6 @@ class _Normalizer:
         if h is None:
             return self._scale(0, 0, self.mean_clean)
         return self._scale(h.cleaned, h.attended, self.mean_clean)
-
-    def stood(self, pid) -> float:
-        h = self.history.get(pid)
-        if h is None:
-            return self._scale(0, 0, self.mean_stood)
-        return self._scale(h.stood, h.attended, self.mean_stood)
 
     def sector(self, pid, sector_id) -> float:
         h = self.history.get(pid)
@@ -240,7 +224,7 @@ def assign(
 
     # --- נעילות: מורידים מהבעיה. נעילה לא חוקית (נעדר/יחידה לא קיימת) — מתעלמים.
     valid_locks: list[Lock] = []
-    lock_count: dict = {}  # (sector_id, unit_key) -> [עומדים נעולים, מנקים נעולים]
+    lock_count: dict = {}  # (sector_id, unit_key) -> כמה נעולים
     for lk in locks:
         units = {u.key for u in units_of.get(lk.sector_id, [])}
         if lk.person_id not in by_id or lk.unit_key not in units:
@@ -249,25 +233,16 @@ def assign(
             continue
         s = sector_by_id[lk.sector_id]
         k = (lk.sector_id, lk.unit_key)
-        c = lock_count.setdefault(k, [0, 0])
-        if c[0] + c[1] >= s.cleaners:
+        if lock_count.get(k, 0) >= s.cleaners:
             continue
-        stander = lk.is_stander and c[0] < s.standers
-        c[0 if stander else 1] += 1
-        valid_locks.append(Lock(lk.person_id, lk.sector_id, lk.unit_key, stander))
+        lock_count[k] = lock_count.get(k, 0) + 1
+        valid_locks.append(lk)
     locked_ids = {lk.person_id for lk in valid_locks}
 
-    # כל יחידה מתפצלת למקומות "עומד" ולמקומות "מנקה", כך שגם העמידה מאוזנת גלובלית
-    slots: list[tuple] = []  # (sector, unit, is_stander_slot)
+    slots: list[tuple] = []  # (sector, unit)
     for s in sectors:
         for u in units_of.get(s.id, []):
-            ls, ln = lock_count.get((s.id, u.key), [0, 0])
-            st_rows = max(0, s.standers - ls)
-            reg_rows = (s.cleaners - s.standers) - ln
-            if reg_rows < 0:
-                st_rows += reg_rows
-                reg_rows = 0
-            slots += [(s, u, True)] * max(0, st_rows) + [(s, u, False)] * reg_rows
+            slots += [(s, u)] * max(0, s.cleaners - lock_count.get((s.id, u.key), 0))
 
     free_people = [p for p in available if p.id not in locked_ids]
     rng.shuffle(free_people)  # שלא יהיה תלות בסדר הקלט
@@ -305,19 +280,15 @@ def assign(
         rnd = np.array([[rng.random() for _ in range(n_people)] for _ in range(n_rows)])
         if balance:
             base = [norm.cleaned(p.id) for p in free_people]
-            stood = [norm.stood(p.id) for p in free_people]
-        for i, (s, u, is_st) in enumerate(slots):
+        for i, (s, u) in enumerate(slots):
             for j, p in enumerate(free_people):
                 if not eligible(p, u):
                     continue
                 c = rnd[i, j]
                 if balance:
                     c += FAIR_WEIGHT * base[j] + SECTOR_WEIGHT * norm.sector(p.id, s.id)
-                    if is_st:
-                        c += STAND_WEIGHT * stood[j]
                 cost[i, j] = c
-            # דמה "חסר" ייעודי למקום. חוסר בעומד יקר יותר — קודם ממלאים עומדים.
-            cost[i, n_people + i] = SHORTAGE * (2 if is_st else 1)
+            cost[i, n_people + i] = SHORTAGE  # דמה "חסר" ייעודי למקום
         for k, g in enumerate(free_rows):
             i = n_slots + k
             for j, p in enumerate(free_people):
@@ -327,19 +298,17 @@ def assign(
         rows, cols = [], []
 
     # --- תוצאה
-    members: dict = {}  # (sector_id, unit_key) -> [[person_id, locked, is_stander]]
+    members: dict = {}  # (sector_id, unit_key) -> [(person_id, locked)]
     for lk in valid_locks:
-        members.setdefault((lk.sector_id, lk.unit_key), []).append(
-            [lk.person_id, True, lk.is_stander]
-        )
+        members.setdefault((lk.sector_id, lk.unit_key), []).append((lk.person_id, True))
     assigned = set(locked_ids)
     for i, j in zip(rows, cols):
         if i >= n_slots or j >= n_people:
             continue
         assert cost[i, j] < INVALID, "שיבוץ לא חוקי — באג באלגוריתם"
-        s, u, is_st = slots[i]
+        s, u = slots[i]
         pid = free_people[j].id
-        members.setdefault((s.id, u.key), []).append([pid, False, is_st])
+        members.setdefault((s.id, u.key), []).append((pid, False))
         assigned.add(pid)
 
     assignments: list[Assignment] = []
@@ -347,27 +316,13 @@ def assign(
     for s in sectors:
         for u in units_of.get(s.id, []):
             mem = members.get((s.id, u.key), [])
-            _fix_standers(mem, s.standers, norm, rng)
-            for pid, locked, is_st in mem:
-                assignments.append(Assignment(pid, s.id, u.key, u.label, is_st, locked))
+            for pid, locked in mem:
+                assignments.append(Assignment(pid, s.id, u.key, u.label, locked))
             if len(mem) < s.cleaners:
                 shortages.append(Shortage(s.id, u.key, u.label, s.cleaners - len(mem)))
 
     free = [p.id for p in available if p.id not in assigned]
     return DrawResult(assignments, free, shortages, seed)
-
-
-def _fix_standers(mem: list, n: int, norm: _Normalizer, rng) -> None:
-    """במקרי קצה (חוסר, נעילות) מספר העומדים ביחידה עלול לצאת לא נכון — מתקנים."""
-    want = min(n, len(mem))
-    have = [m for m in mem if m[2]]
-    if len(have) > want:  # יותר מדי: מורידים קודם לא-נעולים
-        for m in sorted(have, key=lambda m: (m[1], -norm.stood(m[0])))[: len(have) - want]:
-            m[2] = False
-    elif len(have) < want:  # חסר: מקדמים את מי שעמד הכי מעט, קודם לא-נעולים
-        cand = sorted((m for m in mem if not m[2]), key=lambda m: (m[1], norm.stood(m[0]), rng.random()))
-        for m in cand[: want - len(have)]:
-            m[2] = True
 
 
 # ---------------------------------------------------------------- בדיקת שיבוץ ידני
@@ -392,7 +347,6 @@ def violations(
             unit_by_key[(s.id, u.key)] = u
     seen: set = set()
     count: dict = {}
-    stand: dict = {}
     for a in result_assignments:
         if a.person_id in seen:
             out.append(f"צוער {a.person_id} משובץ יותר מפעם אחת")
@@ -410,11 +364,8 @@ def violations(
             out.append(f"צוער {a.person_id} {what}")
         k = (a.sector_id, a.unit_key)
         count[k] = count.get(k, 0) + 1
-        stand[k] = stand.get(k, 0) + (1 if a.is_stander else 0)
     for (sid, key), n in count.items():
         s = sector_by_id.get(sid)
         if s and n > s.cleaners:
             out.append(f"{s.name} {unit_by_key[(sid, key)].label or ''}: {n} מנקים במקום {s.cleaners}".strip())
-        if s and stand.get((sid, key), 0) > s.standers:
-            out.append(f"{s.name}: יותר מדי עומדים")
     return out

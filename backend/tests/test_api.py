@@ -101,7 +101,7 @@ def test_draw_with_absences_and_overrides(editor):
     pids = [p["id"] for p in roster["people"]]
     sec = {x["name"]: x["id"] for x in roster["sectors"]}
     absences = [{"person_id": pids[0], "reason": "רוחב"}, {"person_id": pids[1], "reason": "סיבה חופשית"}]
-    sectors = [{"sector_id": sec["מגורים"], "cleaners": 3, "standers": 1}]
+    sectors = [{"sector_id": sec["מגורים"], "cleaners": 3}]
     d = _create(editor, absences=absences, sectors=sectors, seed=3)
     assigned = {a["person_id"] for a in d["assignments"]}
     assert not assigned & {pids[0], pids[1]}
@@ -110,11 +110,20 @@ def test_draw_with_absences_and_overrides(editor):
     assert len(assigned) + len(d["free"]) == 45
 
 
-def test_standers_gt_cleaners_rejected(editor):
+def test_negative_cleaners_rejected(editor):
     roster = editor.get("/api/roster").json()
     sid = roster["sectors"][0]["id"]
-    r = editor.post("/api/draws", json={"target_date": today(), "sectors": [{"sector_id": sid, "cleaners": 1, "standers": 2}]})
+    r = editor.post("/api/draws", json={"target_date": today(), "sectors": [{"sector_id": sid, "cleaners": -1}]})
     assert r.status_code == 422
+
+
+def test_no_standers_anywhere(editor):
+    """המסדר מורכב רק ממנקים — אין עומדים ב-API."""
+    d = _create(editor, seed=4)
+    assert all("is_stander" not in a for a in d["assignments"])
+    assert all("standers" not in x for x in d["sectors"])
+    assert all("standers" not in x for x in editor.get("/api/roster").json()["sectors"])
+    assert all("stood" not in p for p in editor.get("/api/stats").json()["people"])
 
 
 def test_swap_with_violation_warns_then_undo(editor):
@@ -169,7 +178,6 @@ def test_finalize_counts_in_stats_and_history(editor):
     assert st["draws"] == 1
     by = {p["person_id"]: p for p in st["people"]}
     assert sum(p["cleaned"] for p in st["people"]) == 32
-    assert sum(p["stood"] for p in st["people"]) == 6 + 1 + 5
     assert all(p["attended"] == 1 for p in by.values())
     lst = editor.get("/api/draws").json()
     assert len(lst) == 2
@@ -232,12 +240,12 @@ def test_crud_people_teams_sectors(editor):
     assert editor.delete(f"/api/people/{p['id']}").json() == {"deleted": True}
     assert editor.delete(f"/api/teams/{t['id']}").json() == {"deleted": True}
 
-    s = editor.post("/api/sectors", json={"name": "מטבח", "scope": "all", "cleaners": 3, "standers": 1, "icon": "utensils", "color": "#ff0000"}).json()
+    s = editor.post("/api/sectors", json={"name": "מטבח", "scope": "all", "cleaners": 3, "icon": "utensils", "color": "#ff0000"}).json()
     assert s["order"] > 0
-    assert editor.patch(f"/api/sectors/{s['id']}", json={"standers": 5}).status_code == 422
-    editor.put("/api/sectors/defaults", json=[{"sector_id": s["id"], "cleaners": 4, "standers": 2}])
+    assert editor.patch(f"/api/sectors/{s['id']}", json={"cleaners": 99}).status_code == 422
+    editor.put("/api/sectors/defaults", json=[{"sector_id": s["id"], "cleaners": 4}])
     got = next(x for x in editor.get("/api/roster").json()["sectors"] if x["id"] == s["id"])
-    assert (got["cleaners"], got["standers"]) == (4, 2)
+    assert got["cleaners"] == 4
 
 
 def test_person_with_history_is_deactivated_not_deleted(editor):

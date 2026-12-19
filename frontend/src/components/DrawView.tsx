@@ -120,23 +120,6 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
     setPicked(null);
   }
 
-  function toggleStander() {
-    if (!pickedA) return;
-    const sector = draw.sectors.find((s) => s.id === pickedA.sector_id);
-    let next: Assignment[];
-    if (pickedA.is_stander) {
-      next = draw.assignments.map((x) => (x === pickedA ? { ...x, is_stander: false, manual: true } : x));
-    } else {
-      const sameUnit = draw.assignments.filter((x) => x.sector_id === pickedA.sector_id && x.unit_key === pickedA.unit_key && x.is_stander);
-      const drop = sector && sameUnit.length >= sector.standers ? sameUnit[0] : undefined;
-      next = draw.assignments.map((x) =>
-        x === pickedA ? { ...x, is_stander: true, manual: true } : x === drop ? { ...x, is_stander: false, manual: true } : x,
-      );
-    }
-    save(next);
-    setPicked(null);
-  }
-
   function doUndo() {
     const prev = undo[undo.length - 1];
     if (!prev) return;
@@ -221,7 +204,6 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
       {picked !== null && pickedA && (
         <div className="row">
           <button className="btn" onClick={toggleLock}><Icon name={pickedA.locked ? "unlock" : "lock"} size={18} />{pickedA.locked ? "שחרר נעילה" : "נעל במקום"}</button>
-          <button className="btn" onClick={toggleStander}><Icon name="star" size={18} />{pickedA.is_stander ? "הורד מעמידה" : "הפוך לעומד"}</button>
           <button className="btn" onClick={() => setPicked(null)}>ביטול</button>
         </div>
       )}

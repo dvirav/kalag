@@ -174,9 +174,6 @@ def update_sector(id_: int, body: s.SectorPatch, db: Session = Depends(get_db)):
     obj = _get(db, m.Sector, id_)
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
-    if obj.standers > obj.cleaners:
-        db.rollback()
-        raise HTTPException(422, "מספר העומדים לא יכול להיות גדול ממספר המנקים")
     _commit(db, "גזרה בשם הזה")
     return obj
 
@@ -186,7 +183,7 @@ def save_sector_defaults(body: list[s.SectorSetting], db: Session = Depends(get_
     """'שמור כברירת מחדל' ממסך מסדר היום."""
     for x in body:
         obj = _get(db, m.Sector, x.sector_id)
-        obj.cleaners, obj.standers = x.cleaners, x.standers
+        obj.cleaners = x.cleaners
         if x.units is not None:
             obj.units = x.units
     db.commit()
@@ -295,7 +292,7 @@ def put_state(id_: int, body: s.DrawStateIn, db: Session = Depends(get_db)):
         d.assignments.append(
             m.Assignment(
                 person_id=a.person_id, sector_id=a.sector_id, unit_key=a.unit_key,
-                unit_label=labels[(a.sector_id, a.unit_key)], is_stander=a.is_stander,
+                unit_label=labels[(a.sector_id, a.unit_key)],
                 manual=a.manual, locked=a.locked,
             )
         )
@@ -354,11 +351,11 @@ def stats(db: Session = Depends(get_db)):
     for pid in sorted(ids):
         h = hist.get(pid)
         if h is None:
-            people.append(s.PersonStats(person_id=pid, attended=0, cleaned=0, stood=0, by_sector={}, rate=None))
+            people.append(s.PersonStats(person_id=pid, attended=0, cleaned=0, by_sector={}, rate=None))
         else:
             people.append(
                 s.PersonStats(
-                    person_id=pid, attended=h.attended, cleaned=h.cleaned, stood=h.stood,
+                    person_id=pid, attended=h.attended, cleaned=h.cleaned,
                     by_sector=h.by_sector, rate=(h.cleaned / h.attended) if h.attended else None,
                 )
             )

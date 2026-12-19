@@ -254,7 +254,7 @@ function Sectors() {
           <span className="sq" style={{ background: tileColor(s.color), width: 40, height: 40, borderRadius: 12 }}><Icon name={s.icon} /></span>
           <button className="grow" onClick={() => setEdit(s)} style={{ border: 0, background: "none", textAlign: "start", display: "flex", flexDirection: "column", minHeight: 44, justifyContent: "center" }}>
             <b>{s.name}</b>
-            <span className="small muted">{SCOPES.find((x) => x[0] === s.scope)?.[1]}{s.scope === "all" && s.units > 1 ? ` ×${s.units}` : ""} · {s.cleaners} מנקים · {s.standers} עומדים{s.enabled ? "" : " · כבויה"}</span>
+            <span className="small muted">{SCOPES.find((x) => x[0] === s.scope)?.[1]}{s.scope === "all" && s.units > 1 ? ` ×${s.units}` : ""} · {s.cleaners} מנקים{s.enabled ? "" : " · כבויה"}</span>
           </button>
           <button className="icon-btn" aria-label="למעלה" disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={18} /></button>
           <button className="icon-btn" aria-label="למטה" disabled={i === items.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={18} /></button>
@@ -267,13 +267,13 @@ function Sectors() {
 
 function SectorSheet({ sector, onClose, onSaved }: { sector: Sector | null; onClose: () => void; onSaved: (m: string) => void }) {
   const { toast } = useApp();
-  const [f, setF] = useState<Partial<Sector>>(sector ?? { name: "", scope: "all", units: 1, cleaners: 2, standers: 0, icon: "broom", color: "#0891b2", enabled: true });
+  const [f, setF] = useState<Partial<Sector>>(sector ?? { name: "", scope: "all", units: 1, cleaners: 2, icon: "broom", color: "#0891b2", enabled: true });
   const set = (p: Partial<Sector>) => setF((x) => ({ ...x, ...p }));
   const nums = Array.from({ length: 21 }, (_, i) => i);
 
   async function save() {
     try {
-      const body = { ...f, standers: Math.min(f.standers ?? 0, f.cleaners ?? 0) };
+      const body = { ...f };
       if (sector) await api.updateSector(sector.id, body);
       else await api.createSector(body);
       onSaved("נשמר");
@@ -310,9 +310,6 @@ function SectorSheet({ sector, onClose, onSaved }: { sector: Sector | null; onCl
           )}
           <label className="small grow">מנקים ליחידה
             <select className="input" value={f.cleaners} onChange={(e) => set({ cleaners: Number(e.target.value) })}>{nums.map((n) => <option key={n}>{n}</option>)}</select>
-          </label>
-          <label className="small grow">עומדים ליחידה
-            <select className="input" value={Math.min(f.standers ?? 0, f.cleaners ?? 0)} onChange={(e) => set({ standers: Number(e.target.value) })}>{nums.slice(0, (f.cleaners ?? 0) + 1).map((n) => <option key={n}>{n}</option>)}</select>
           </label>
         </div>
         <span className="small">אייקון וצבע</span>

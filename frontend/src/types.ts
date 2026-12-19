@@ -17,7 +17,6 @@ export interface Sector {
   scope: Scope;
   units: number;
   cleaners: number;
-  standers: number;
   icon: string;
   color: string;
   order: number;
@@ -38,7 +37,7 @@ export interface Roster {
   settings: AppSettings;
 }
 
-export interface SectorSetting { sector_id: number; cleaners: number; standers: number; units?: number }
+export interface SectorSetting { sector_id: number; cleaners: number; units?: number }
 export interface Absence { person_id: number; reason: string }
 
 export interface Assignment {
@@ -46,7 +45,6 @@ export interface Assignment {
   sector_id: number;
   unit_key: string;
   unit_label: string | null;
-  is_stander: boolean;
   manual: boolean;
   locked: boolean;
 }
@@ -57,7 +55,6 @@ export interface DrawSector {
   scope: Scope;
   units: number;
   cleaners: number;
-  standers: number;
   icon: string;
   color: string;
   unit_keys: [string, string | null][];
@@ -122,7 +119,6 @@ export interface PersonStats {
   person_id: number;
   attended: number;
   cleaned: number;
-  stood: number;
   by_sector: Record<string, number>;
   rate: number | null;
 }

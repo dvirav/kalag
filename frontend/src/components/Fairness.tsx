@@ -4,7 +4,7 @@ import { useApp } from "../store";
 import type { Stats } from "../types";
 import { tileColor } from "../util";
 
-type SortKey = "name" | "cleaned" | "stood" | "rate" | "attended";
+type SortKey = "name" | "cleaned" | "rate" | "attended";
 
 /** מאזן הוגנות: טבלה ממוינת + התפלגות כמה פעמים כל אחד ניקה. */
 export default function Fairness() {
@@ -80,7 +80,7 @@ export default function Fairness() {
       <div className="card scroll" style={{ padding: "4px 8px" }}>
         <table className="t">
           <thead>
-            <tr>{th("name", "שם")}<th>צוות</th>{th("cleaned", "ניקה")}{th("stood", "עמד")}{th("attended", "נוכח")}{th("rate", "קצב")}<th>גזרות</th></tr>
+            <tr>{th("name", "שם")}<th>צוות</th>{th("cleaned", "ניקה")}{th("attended", "נוכח")}{th("rate", "קצב")}<th>גזרות</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -88,7 +88,6 @@ export default function Fairness() {
                 <td>{r.name}</td>
                 <td className="muted">{r.team}</td>
                 <td><b>{r.cleaned}</b></td>
-                <td>{r.stood}</td>
                 <td>{r.attended}</td>
                 <td>{r.rate == null ? "—" : `${Math.round(r.rate * 100)}%`}</td>
                 <td>

@@ -52,7 +52,6 @@ class Sector(Base):
     scope: Mapped[str] = mapped_column(String(10), default="all")  # all | team | room
     units: Mapped[int] = mapped_column(Integer, default=1)
     cleaners: Mapped[int] = mapped_column(Integer, default=0)
-    standers: Mapped[int] = mapped_column(Integer, default=0)
     icon: Mapped[str] = mapped_column(String(30), default="broom")
     color: Mapped[str] = mapped_column(String(9), default="#1d4ed8")
     order: Mapped[int] = mapped_column(Integer, default=0)
@@ -90,7 +89,6 @@ class Assignment(Base):
     sector_id: Mapped[int] = mapped_column(ForeignKey("sectors.id", ondelete="CASCADE"))
     unit_key: Mapped[str] = mapped_column(String(30))
     unit_label: Mapped[Optional[str]] = mapped_column(String(60))
-    is_stander: Mapped[bool] = mapped_column(Boolean, default=False)
     manual: Mapped[bool] = mapped_column(Boolean, default=False)
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
 

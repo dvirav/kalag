@@ -25,10 +25,10 @@ def seed_structure(db: Session) -> bool:
         db.add_all(m.Room(name=n, order=i) for i, n in enumerate(ROOMS))
         changed = True
     if not db.scalar(select(func.count()).select_from(m.Sector)):
-        for i, (name, scope, units, cleaners, standers, icon, color) in enumerate(SECTORS):
+        for i, (name, scope, units, cleaners, icon, color) in enumerate(SECTORS):
             db.add(
                 m.Sector(
-                    name=name, scope=scope, units=units, cleaners=cleaners, standers=standers,
+                    name=name, scope=scope, units=units, cleaners=cleaners,
                     icon=icon, color=color, order=i, enabled=True,
                 )
             )
