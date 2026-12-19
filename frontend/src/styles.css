@@ -292,6 +292,12 @@ tr.st-update td:first-child { color: var(--accent); font-weight: 600; }
 .login h1 { font-size: 40px; font-weight: 800; }
 .err-text { color: var(--danger); font-size: 15px; }
 
+/* מכונת מזל */
+.spinning { animation: slot 0.14s linear infinite; opacity: 0.75; }
+.landed { animation: land 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes slot { 0% { transform: translateY(-35%); } 100% { transform: translateY(35%); } }
+@keyframes land { 0% { transform: translateY(-60%); opacity: 0.3; } 100% { transform: none; opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

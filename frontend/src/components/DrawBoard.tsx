@@ -16,24 +16,39 @@ interface Props {
   mode: "sector" | "team";
   picked?: number | null;
   onPick?: (personId: number) => void;
+  /** אנימציית מכונת מזל: ms מתחילת ההגרלה, או null */
+  spinT?: number | null;
 }
 
+/** מתי כל גזרה "נוחתת" (ms) */
+export const spinStop = (sectorIndex: number) => 650 + sectorIndex * 170;
+export const spinTotal = (sectors: number) => spinStop(sectors) + 350;
+
 /** לוח התוצאה: לפי גזרה או לפי צוות. לחיצה על שם (אם onPick) — לבחירה להחלפה. */
-export default function DrawBoard({ draw, people, teams, mode, picked, onPick }: Props) {
+export default function DrawBoard({ draw, people, teams, mode, picked, onPick, spinT = null }: Props) {
   const name = (id: number) => people.get(id)?.display_name ?? "?";
   const teamName = (id: number) => {
     const t = people.get(id)?.team_id;
     return teams.find((x) => x.id === t)?.name ?? null;
   };
   const clickable = !!onPick;
+  const pool = [...people.values()].map((p) => p.display_name);
+  let sectorIdx = 0;
+  const spinName = (id: number, idx: number) => {
+    if (spinT == null || spinT >= spinStop(idx) || !pool.length) return null;
+    const tick = Math.floor(spinT / 70);
+    return pool[(id * 7919 + tick * 104729) % pool.length];
+  };
 
-  const P = ({ id, stander, locked, showTeam, chip }: { id: number; stander: boolean; locked?: boolean; showTeam?: boolean; chip?: boolean }) => {
-    const cls = (chip ? "pchip" : "p") + (stander ? " stander" : "") + (picked === id ? " picked" : "");
+  const P = ({ id, stander, locked, showTeam, chip, idx = -1 }: { id: number; stander: boolean; locked?: boolean; showTeam?: boolean; chip?: boolean; idx?: number }) => {
+    const spinning = idx >= 0 ? spinName(id, idx) : null;
+    const anim = spinning ? " spinning" : spinT != null && idx >= 0 ? " landed" : "";
+    const cls = (chip ? "pchip" : "p") + (stander && !spinning ? " stander" : "") + (picked === id ? " picked" : "") + anim;
     const inner = (
       <>
-        {stander && !chip && <span aria-hidden="true">★</span>}
-        <span>{name(id)}</span>
-        {showTeam && teamName(id) && <span className="team">{teamName(id)}</span>}
+        {stander && !chip && !spinning && <span aria-hidden="true">★</span>}
+        <span>{spinning ?? name(id)}</span>
+        {showTeam && !spinning && teamName(id) && <span className="team">{teamName(id)}</span>}
         {stander && <span className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}> עומד</span>}
         {locked && clickable && <Icon name="lock" size={14} className="lk" />}
       </>
@@ -54,6 +69,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick }:
         if (!units.some((u) => u.people.length || u.missing)) return null;
         const multi = units.length > 1;
         const color = tileColor(s.color);
+        const idx = sectorIdx++;
         return (
           <section key={s.id} className="card" aria-label={s.name}>
             <div className="card-title">
@@ -66,7 +82,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick }:
                   <div key={u.key} className={"unit" + (s.scope === "all" && u.people.length > 3 ? " wide" : "")}>
                     <span className="ul">{(u.label ?? "").replace(/^חדר |^צוות /, "")}</span>
                     {u.people.map((a) => (
-                      <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam={s.scope === "all"} />
+                      <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam={s.scope === "all"} idx={idx} />
                     ))}
                     {u.missing > 0 && <span className="missing">חסר {u.missing}</span>}
                   </div>
@@ -75,7 +91,7 @@ export default function DrawBoard({ draw, people, teams, mode, picked, onPick }:
             ) : (
               <div className="pchips">
                 {units[0].people.map((a) => (
-                  <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam chip />
+                  <P key={a.person_id} id={a.person_id} stander={a.is_stander} locked={a.locked} showTeam chip idx={idx} />
                 ))}
                 {units[0].missing > 0 && <span className="missing">חסר {units[0].missing}</span>}
               </div>

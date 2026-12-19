@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../icons";
 import { useApp } from "../store";
 import type { Assignment, Draw, Roster } from "../types";
 import { copyText, drawToText, titleDate } from "../util";
-import DrawBoard, { type PersonLite } from "./DrawBoard";
+import DrawBoard, { spinTotal, type PersonLite } from "./DrawBoard";
 import ShareImages from "./ShareImages";
 
 interface Props {
@@ -15,12 +15,14 @@ interface Props {
   onRedraw?: () => void;
   redrawing?: boolean;
   showTitle?: boolean;
+  /** משתנה בכל הגרלה חדשה — מפעיל את אנימציית מכונת המזל */
+  spinKey?: number;
 }
 
 interface Pending { next: Assignment[]; problems: string[] }
 
 /** תוצאה + פעולות: החלפה, נעילה, undo, סימון כבוצע, טקסט, קישור צפייה. */
-export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, showTitle }: Props) {
+export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, showTitle, spinKey }: Props) {
   const { toast } = useApp();
   const nav = useNavigate();
   const [mode, setMode] = useState<"sector" | "team">("sector");
@@ -29,6 +31,32 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
   const [pending, setPending] = useState<Pending | null>(null);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [spinT, setSpinT] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!spinKey) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const total = spinTotal(draw.sectors.length);
+    const start = performance.now();
+    let raf = 0;
+    let last = -1;
+    const step = (now: number) => {
+      const t = now - start;
+      if (t >= total) return setSpinT(null);
+      const tick = Math.floor(t / 70);
+      if (tick !== last) {
+        last = tick;
+        setSpinT(t);
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      setSpinT(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spinKey]);
 
   const people = useMemo(() => new Map<number, PersonLite>(roster.people.map((p) => [p.id, p])), [roster.people]);
   const name = (id: number) => people.get(id)?.display_name ?? "?";
@@ -187,8 +215,8 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
         </div>
       )}
 
-      <DrawBoard draw={draw} people={people} teams={roster.teams} mode={mode} picked={picked}
-        onPick={mode === "sector" && !saving ? pick : undefined} />
+      <DrawBoard draw={draw} people={people} teams={roster.teams} mode={mode} picked={picked} spinT={spinT}
+        onPick={mode === "sector" && !saving && spinT == null ? pick : undefined} />
 
       <div className="actions">
         {onRedraw && draw.status === "draft" && (

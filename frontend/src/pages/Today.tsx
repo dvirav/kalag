@@ -39,6 +39,7 @@ export default function Today() {
   const [reason, setReason] = useState(r.settings.absence_reasons[0] ?? "אחר");
   const [otherText, setOtherText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [spinKey, setSpinKey] = useState(0);
   const resultRef = useRef<HTMLDivElement>(null);
 
   const sectors = r.sectors.filter((s) => s.enabled);
@@ -90,6 +91,7 @@ export default function Today() {
       }
       setDraw(d);
       setDrawId(d.id);
+      setSpinKey((k) => k + 1);
       window.setTimeout(() => {
         if (window.innerWidth < 960) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 50);
@@ -252,7 +254,7 @@ export default function Today() {
         <div className="col res" ref={resultRef}>
           {draw ? (
             <>
-              <DrawView draw={draw} setDraw={(d) => { setDraw(d); if (!d) setDrawId(null); }} roster={r} />
+              <DrawView draw={draw} setDraw={(d) => { setDraw(d); if (!d) setDrawId(null); }} roster={r} spinKey={spinKey} />
               {draw.status === "final" && (
                 <button className="btn" onClick={newDraw}><Icon name="plus" size={18} />מסדר חדש</button>
               )}
