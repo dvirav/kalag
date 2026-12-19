@@ -18,6 +18,7 @@ router = APIRouter()
 # rate limit פשוט בזיכרון: עד 5 ניסיונות כושלים ל-IP ב-10 דקות
 _FAILS: dict[str, deque] = defaultdict(deque)
 MAX_FAILS = 5
+MIN_CODE_LEN = 6
 WINDOW = 600
 
 
@@ -41,7 +42,30 @@ def is_editor(request: Request) -> bool:
         data = _serializer().loads(tok, max_age=st.cookie_days * 86400)
     except (BadSignature, SignatureExpired):
         return False
-    return data == {"edit": True}
+    return isinstance(data, dict) and data.get("edit") is True and data.get("v") == _epoch()
+
+
+def _epoch() -> int:
+    """גרסת ההתחברות. העלאה שלה מנתקת את כל המכשירים שהתחברו לפני כן."""
+    from . import models as m
+    from .db import SessionLocal
+
+    with SessionLocal() as db:
+        row = db.get(m.Setting, "session_epoch")
+        return int(row.value) if row and row.value is not None else 0
+
+
+def _set_cookie(response: Response, epoch: int) -> None:
+    st = get_settings()
+    response.set_cookie(
+        COOKIE,
+        _serializer().dumps({"edit": True, "v": epoch}),
+        max_age=st.cookie_days * 86400,
+        httponly=True,
+        secure=st.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
 
 
 def require_editor(request: Request) -> None:
@@ -66,19 +90,32 @@ def login(body: AuthIn, request: Request, response: Response):
         raise HTTPException(429, f"יותר מדי ניסיונות. נסה שוב בעוד {wait} דקות")
     if not st.edit_code:
         raise HTTPException(503, "קוד עריכה לא הוגדר בשרת (EDIT_CODE)")
+    if st.is_prod and len(st.edit_code) < MIN_CODE_LEN:
+        raise HTTPException(503, f"קוד העריכה בשרת קצר מדי (לפחות {MIN_CODE_LEN} תווים)")
     if not hmac.compare_digest(body.code.strip().encode(), st.edit_code.encode()):
         q.append(now)
         raise HTTPException(401, "קוד שגוי")
     q.clear()
-    response.set_cookie(
-        COOKIE,
-        _serializer().dumps({"edit": True}),
-        max_age=st.cookie_days * 86400,
-        httponly=True,
-        secure=st.cookie_secure,
-        samesite="lax",
-        path="/",
-    )
+    _set_cookie(response, _epoch())
+    return {"editor": True}
+
+
+@router.post("/auth/revoke-others")
+def revoke_others(request: Request, response: Response):
+    """מנתק את כל המכשירים האחרים. המכשיר הנוכחי נשאר מחובר."""
+    require_editor(request)
+    from . import models as m
+    from .db import SessionLocal
+
+    with SessionLocal() as db:
+        row = db.get(m.Setting, "session_epoch")
+        new = (int(row.value) if row and row.value is not None else 0) + 1
+        if row is None:
+            db.add(m.Setting(key="session_epoch", value=new))
+        else:
+            row.value = new
+        db.commit()
+    _set_cookie(response, new)
     return {"editor": True}
 
 

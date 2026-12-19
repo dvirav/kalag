@@ -255,3 +255,39 @@ def test_settings_reasons(editor):
 def test_spa_fallback_and_api_404(client):
     assert client.get("/api/nope").status_code == 404
     assert client.get("/api/health").json() == {"ok": True}
+
+
+# ------------------------------------------------------------------ "רק אני מגריל"
+
+
+def test_every_write_route_requires_code(client):
+    """כל נתיב שמשנה משהו (או מחזיר שמות) חסום בלי קוד — כולל נתיבים עתידיים."""
+    from app.main import app
+
+    open_routes = {("POST", "/api/auth"), ("POST", "/api/logout"), ("GET", "/api/me"),
+                   ("GET", "/api/health"), ("GET", "/api/share/{token}")}
+    checked = 0
+    for path, ops in app.openapi()["paths"].items():
+        for method in ops:
+            method = method.upper()
+            if (method, path) in open_routes:
+                continue
+            url = path.replace("{id_}", "1").replace("{token}", "x")
+            resp = client.request(method, url, json={})
+            assert resp.status_code == 401, (method, path, resp.status_code)
+            checked += 1
+    assert checked >= 25
+
+
+def test_revoke_other_devices(client):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    other = TestClient(app)
+    assert other.post("/api/auth", json={"code": "4321"}).status_code == 200
+    assert client.post("/api/auth", json={"code": "4321"}).status_code == 200
+    assert other.get("/api/roster").status_code == 200
+    assert client.post("/api/auth/revoke-others").status_code == 200
+    assert client.get("/api/roster").status_code == 200  # המכשיר שלי נשאר
+    assert other.get("/api/roster").status_code == 401  # האחר נותק

@@ -20,3 +20,4 @@ names*
 # Frontend
 node_modules/
 dist/
+*.tsbuildinfo
