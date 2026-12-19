@@ -13,6 +13,7 @@ from . import services as sv
 from .auth import editor
 from .db import get_db
 from .importer import parse_and_apply
+from .seed_data import DGASHIM_AREAS
 
 router = APIRouter(dependencies=[editor])
 public = APIRouter()
@@ -375,6 +376,43 @@ def stats(db: Session = Depends(get_db)):
         for x in sv.ordered(db, m.Sector)
     ]
     return s.StatsOut(draws=n_draws, people=people, sectors=sectors)
+
+
+# ------------------------------------------------------------------ דגשים למסדר
+
+
+def _dgashim_out(db: Session) -> list[s.DagashOut]:
+    rows = {r.area: r for r in db.scalars(select(m.Dagash))}
+    return [
+        s.DagashOut(
+            key=key, name=name, icon=icon, color=color,
+            text=rows[key].text if key in rows else "",
+            updated_at=rows[key].updated_at if key in rows else None,
+        )
+        for key, name, icon, color in DGASHIM_AREAS
+    ]
+
+
+@router.put("/dgashim/{key}", response_model=s.DagashOut)
+def put_dagash(key: str, body: s.DagashIn, db: Session = Depends(get_db)):
+    if key not in {a[0] for a in DGASHIM_AREAS}:
+        raise HTTPException(404, "אין מתחם כזה")
+    # שורות ריקות בסוף ורווחים בקצות השורות לא נשמרים
+    text = "\n".join(line.rstrip() for line in body.text.strip().splitlines())
+    row = db.get(m.Dagash, key)
+    if row is None:
+        row = m.Dagash(area=key)
+        db.add(row)
+    row.text = text
+    row.updated_at = m.utcnow()
+    db.commit()
+    return next(d for d in _dgashim_out(db) if d.key == key)
+
+
+@public.get("/public/dgashim", response_model=list[s.DagashOut])
+def public_dgashim(db: Session = Depends(get_db)):
+    """הדגשים לכל המתחמים — לכולם, גם בלי קוד (אין בהם שמות)."""
+    return _dgashim_out(db)
 
 
 # ------------------------------------------------------------------ שיתוף (ציבורי)

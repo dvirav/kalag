@@ -5,7 +5,7 @@ import DrawBoard, { type PersonLite } from "./DrawBoard";
 
 /** תוצאת מסדר לקריאה בלבד — לצופים בלי קוד ולקישורי צפייה.
  *  רק השיבוץ: בלי "לא משתתפים", בלי "פנויים" (השרת לא שולח אותם), ובלי העתקה/תמונות — אלה לעורך בלבד. */
-export default function PublicDraw({ draw, headerAction }: { draw: Draw; headerAction?: React.ReactNode }) {
+export default function PublicDraw({ draw, headerAction, children }: { draw: Draw; headerAction?: React.ReactNode; children?: React.ReactNode }) {
   const [mode, setMode] = useState<"sector" | "team">("sector");
   const people = useMemo(() => new Map<number, PersonLite>((draw.people ?? []).map((p) => [p.id, p])), [draw]);
   const teams = draw.teams ?? [];
@@ -19,6 +19,7 @@ export default function PublicDraw({ draw, headerAction }: { draw: Draw; headerA
         </div>
         {headerAction}
       </div>
+      {children}
       <div className="row">
         <div className="seg grow" role="group" aria-label="תצוגה">
           <button className={mode === "sector" ? "on" : ""} onClick={() => setMode("sector")}>לפי גזרה</button>

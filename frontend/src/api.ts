@@ -1,5 +1,5 @@
 import type {
-  Absence, Draw, DrawSummary, ImportResult, Person, Roster, Sector, SectorSetting, Stats, Team, Assignment, AppSettings,
+  Absence, Draw, DrawSummary, ImportResult, Person, Roster, Sector, SectorSetting, Stats, Team, Assignment, AppSettings, DagashArea,
 } from "./types";
 
 export class ApiError extends Error {
@@ -75,4 +75,6 @@ export const api = {
   stats: () => req<Stats>("GET", "/stats"),
   share: (token: string) => req<Draw>("GET", `/share/${encodeURIComponent(token)}`),
   publicLatest: () => req<Draw>("GET", "/public/latest"),
+  dgashim: () => req<DagashArea[]>("GET", "/public/dgashim"),
+  putDagash: (key: string, text: string) => req<DagashArea>("PUT", `/dgashim/${encodeURIComponent(key)}`, { text }),
 };

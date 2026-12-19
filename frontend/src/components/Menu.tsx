@@ -14,6 +14,7 @@ export function MenuButton() {
           <nav className="sheet" onClick={(e) => e.stopPropagation()} aria-label="ניווט">
             <Link className="menu-item" to="/" onClick={() => setOpen(false)}><Icon name="dice" />מסדר היום</Link>
             <Link className="menu-item" to="/history" onClick={() => setOpen(false)}><Icon name="history" />היסטוריה והוגנות</Link>
+            <Link className="menu-item" to="/dgashim" onClick={() => setOpen(false)}><Icon name="list" />דגשים למסדר</Link>
             <Link className="menu-item" to="/roster" onClick={() => setOpen(false)}><Icon name="users" />רשימה והגדרות</Link>
             <button className="btn" onClick={() => setOpen(false)}>סגור</button>
           </nav>

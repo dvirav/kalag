@@ -268,3 +268,19 @@ class StatsOut(BaseModel):
     draws: int
     people: list[PersonStats]
     sectors: list[dict]
+
+
+# ------------------------------------------------------------------ דגשים למסדר
+
+
+class DagashOut(BaseModel):
+    key: str
+    name: str
+    icon: str
+    color: str
+    text: str
+    updated_at: Optional[dt.datetime]
+
+
+class DagashIn(BaseModel):
+    text: str = Field(max_length=8000)

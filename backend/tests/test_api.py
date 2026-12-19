@@ -289,14 +289,15 @@ def test_every_write_route_requires_code(client):
     from app.main import app
 
     open_routes = {("POST", "/api/auth"), ("POST", "/api/logout"), ("GET", "/api/me"),
-                   ("GET", "/api/health"), ("GET", "/api/share/{token}"), ("GET", "/api/public/latest")}
+                   ("GET", "/api/health"), ("GET", "/api/share/{token}"), ("GET", "/api/public/latest"),
+                   ("GET", "/api/public/dgashim")}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         for method in ops:
             method = method.upper()
             if (method, path) in open_routes:
                 continue
-            url = path.replace("{id_}", "1").replace("{token}", "x")
+            url = path.replace("{id_}", "1").replace("{token}", "x").replace("{key}", "room")
             resp = client.request(method, url, json={})
             assert resp.status_code == 401, (method, path, resp.status_code)
             checked += 1
@@ -352,3 +353,25 @@ def test_public_latest_shows_only_published(editor):
     # עדיין אי אפשר לערוך או לראות רשימה
     assert anon.get("/api/roster").status_code == 401
     assert anon.post("/api/draws", json={"target_date": "2026-12-20"}).status_code == 401
+
+
+# ------------------------------------------------------------------ דגשים למסדר
+
+
+def test_dgashim_public_read_editor_write(editor):
+    anon = editor.__class__(editor.app)
+    areas = anon.get("/api/public/dgashim").json()
+    assert [a["name"] for a in areas] == ["חדר", "מגורים", "מתחם קמ״נים", "מתחם חוץ קמ״נים", "דק צוערים", "רחבה"]
+    assert all(a["text"] == "" and a["updated_at"] is None for a in areas)
+    # בלי קוד אי אפשר לערוך
+    assert anon.put("/api/dgashim/room", json={"text": "x"}).status_code == 401
+    r = editor.put("/api/dgashim/room", json={"text": "  מיטות מסודרות  \nאין אבק על המדפים\n\n\n"})
+    assert r.status_code == 200
+    assert r.json()["text"] == "מיטות מסודרות\nאין אבק על המדפים" and r.json()["updated_at"]
+    room = next(a for a in anon.get("/api/public/dgashim").json() if a["key"] == "room")
+    assert room["text"] == "מיטות מסודרות\nאין אבק על המדפים"
+    # עדכון חוזר דורס, ומתחם לא קיים — 404
+    editor.put("/api/dgashim/room", json={"text": "רק זה"})
+    assert anon.get("/api/public/dgashim").json()[0]["text"] == "רק זה"
+    assert editor.put("/api/dgashim/nope", json={"text": "x"}).status_code == 404
+    assert editor.put("/api/dgashim/room", json={"text": "x" * 8001}).status_code == 422

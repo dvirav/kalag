@@ -37,6 +37,7 @@ const PATHS: Record<string, string> = {
   history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2",
   alert: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   calendar: "M4 5h16v16H4zM16 3v4M8 3v4M4 10h16",
+  list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
 };
 
 export const SECTOR_ICONS = ["bed", "school", "flag", "building", "trees", "home", "wind", "broom", "utensils", "shower", "box", "car", "star", "sparkles"];

@@ -129,3 +129,12 @@ export interface Stats {
   people: PersonStats[];
   sectors: { id: number; name: string; color: string; icon: string }[];
 }
+
+export interface DagashArea {
+  key: string;
+  name: string;
+  icon: string;
+  color: string;
+  text: string;
+  updated_at: string | null;
+}

@@ -290,6 +290,29 @@ tr.st-update td:first-child { color: var(--accent); font-weight: 600; }
 .login h1 { font-size: 40px; font-weight: 800; }
 .err-text { color: var(--danger); font-size: 15px; }
 
+/* ------------------------------------------------------------ דגשים למסדר */
+
+.area-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 600px) { .area-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.area-btn {
+  min-height: 118px; border-radius: var(--radius); padding: 14px; color: #fff; text-decoration: none;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+}
+.area-btn svg { margin-bottom: auto; }
+.area-btn .an { font-size: 19px; font-weight: 700; line-height: 1.15; }
+.area-btn .ac { font-size: 13px; opacity: 0.85; }
+.area-btn:active { transform: scale(0.98); }
+.sq.big { width: 44px; height: 44px; border-radius: 12px; }
+.card.dgashim { padding: 16px; gap: 6px; }
+.card.dgashim h3 { font-size: 17px; font-weight: 700; margin-top: 8px; }
+.card.dgashim h3:first-child { margin-top: 0; }
+.card.dgashim ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
+.card.dgashim li::marker { color: var(--muted); }
+.area-pill { color: var(--ink); border-style: solid; }
+.dg-link { font-weight: 600; }
+.dg-link .grow { flex: 1; }
+.flip { transform: scaleX(-1); }
+
 /* מכונת מזל */
 .spinning { animation: slot 0.14s linear infinite; opacity: 0.75; }
 .landed { animation: land 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
