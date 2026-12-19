@@ -58,6 +58,14 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinKey]);
 
+  // הגרלה חדשה / מסדר אחר: ה"בטל פעולה" והבחירה שייכים לשיבוץ הקודם — מאפסים,
+  // אחרת "בטל פעולה" היה מחזיר שיבוץ של הגרלה אחרת (כולל מי שסומן מאז כלא משתתף).
+  useEffect(() => {
+    setUndo([]);
+    setPicked(null);
+    setPending(null);
+  }, [draw.id, spinKey]);
+
   const people = useMemo(() => new Map<number, PersonLite>(roster.people.map((p) => [p.id, p])), [roster.people]);
   const name = (id: number) => people.get(id)?.display_name ?? "?";
   const roomName = (id: number | null) => roster.rooms.find((r) => r.id === id)?.name;

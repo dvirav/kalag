@@ -24,6 +24,7 @@ def client():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     auth._FAILS.clear()
+    auth._ALL_FAILS.clear()
     with SessionLocal() as db:
         seed_structure(db)
         seed_fake_people(db)

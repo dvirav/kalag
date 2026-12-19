@@ -4,7 +4,7 @@
 
 import { iconPath } from "./icons";
 import type { Draw } from "./types";
-import { absencesByReason, tileColor, titleDate, unitsWithPeople, type NameInfo } from "./util";
+import { tileColor, titleDate, unitsWithPeople, type NameInfo } from "./util";
 
 const W = 1080;
 const PAD = 52;
@@ -111,11 +111,11 @@ function drawRows(ctx: CanvasRenderingContext2D, rows: { c: Chip; w: number }[][
   });
 }
 
-function drawIcon(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number) {
+function drawIcon(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number, color = "#ffffff") {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size / 24, size / 24);
-  ctx.strokeStyle = "#ffffff";
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2.2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -154,6 +154,7 @@ function sectionTitle(ctx: CanvasRenderingContext2D, y: number, text: string, co
 const TITLE_H = 56;
 const AFTER_TITLE = 22;
 const BLOCK_GAP = 44;
+const NOTE_H = 104;
 
 function buildBlocks(ctx: CanvasRenderingContext2D, draw: Draw, info: NameInfo): Block[] {
   const blocks: Block[] = [];
@@ -199,41 +200,22 @@ function buildBlocks(ctx: CanvasRenderingContext2D, draw: Draw, info: NameInfo):
     });
   }
 
-  const listBlock = (title: string, ids: number[], withTeam: boolean) => {
-    const rows = wrap(ctx, ids.map((id) => ({ text: info.name(id), sub: withTeam ? info.team(id) ?? undefined : undefined, kind: "normal" as const })), inner);
+  // במקום רשימות "פנויים" ו"לא משתתפים": הודעה אחת לכולם
+  if (draw.free.length) {
+    const text = "כל מי שלא משובץ עוזר בחדרים";
     blocks.push({
-      h: TITLE_H + AFTER_TITLE + rowsHeight(rows.length),
+      h: NOTE_H,
       draw: (c, y) => {
-        sectionTitle(c, y, title, undefined, undefined, `· ${ids.length}`);
-        drawRows(c, rows, W - PAD, y + TITLE_H + AFTER_TITLE);
-      },
-    });
-  };
-  if (draw.free.length) listBlock("פנויים", draw.free, true);
-  const absences = absencesByReason(draw);
-  if (absences.length) {
-    // "לא משתתפים" כבלוק אחד: שורה לכל סיבה
-    const parts = absences.map(([reason, ids]) => {
-      ctx.font = font(700, 30);
-      const lw = Math.max(LABEL_W, ctx.measureText(reason).width + 24);
-      const rows = wrap(ctx, ids.map((id) => ({ text: info.name(id), kind: "normal" as const })), inner - lw);
-      return { reason, lw, rows, h: rowsHeight(rows.length) };
-    });
-    blocks.push({
-      h: TITLE_H + AFTER_TITLE + parts.reduce((n, p) => n + p.h, 0) + (parts.length - 1) * 16,
-      draw: (c, y) => {
-        sectionTitle(c, y, "לא משתתפים", undefined, undefined, `· ${draw.absences.length}`);
-        let yy = y + TITLE_H + AFTER_TITLE;
-        for (const p of parts) {
-          c.direction = "rtl";
-          c.textAlign = "right";
-          c.textBaseline = "middle";
-          c.font = font(700, 30);
-          c.fillStyle = C.ink;
-          c.fillText(p.reason, W - PAD, yy + CHIP_H / 2);
-          drawRows(c, p.rows, W - PAD - p.lw, yy);
-          yy += p.h + 16;
-        }
+        rr(c, PAD, y, W - PAD * 2, NOTE_H, 20);
+        c.fillStyle = C.chip;
+        c.fill();
+        drawIcon(c, "bed", W - PAD - 28 - 40, y + (NOTE_H - 40) / 2, 40, C.ink);
+        c.direction = "rtl";
+        c.textAlign = "right";
+        c.textBaseline = "middle";
+        c.font = font(700, 38);
+        c.fillStyle = C.ink;
+        c.fillText(text, W - PAD - 28 - 40 - 20, y + NOTE_H / 2 + 1);
       },
     });
   }

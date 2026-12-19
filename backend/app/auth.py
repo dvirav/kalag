@@ -15,9 +15,13 @@ from .config import get_settings
 COOKIE = "misdar_edit"
 router = APIRouter()
 
-# rate limit פשוט בזיכרון: עד 5 ניסיונות כושלים ל-IP ב-10 דקות
+# rate limit פשוט בזיכרון: עד 5 ניסיונות כושלים ל-IP ב-10 דקות, ועד 20 בסך הכל.
+# המגבלה הכוללת חוסמת גם מי שמזייף כתובות (X-Forwarded-For נשלט ע"י הלקוח).
+# מכשירים שכבר מחוברים לא מושפעים — ה-cookie שלהם תקף.
 _FAILS: dict[str, deque] = defaultdict(deque)
+_ALL_FAILS: deque = deque()
 MAX_FAILS = 5
+MAX_FAILS_TOTAL = 20
 MIN_CODE_LEN = 6
 WINDOW = 600
 
@@ -27,10 +31,19 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 def _client_ip(request: Request) -> str:
+    """הכתובת שהפרוקסי של Render הוסיף — הערך האחרון. הערכים שלפניו באים מהלקוח
+    ואפשר לזייף אותם (וכך לעקוף את המגבלה לכל IP)."""
     fwd = request.headers.get("x-forwarded-for")
     if fwd:
-        return fwd.split(",")[0].strip()
+        last = fwd.split(",")[-1].strip()
+        if last:
+            return last
     return request.client.host if request.client else "?"
+
+
+def _prune(q: deque, now: float) -> None:
+    while q and now - q[0] > WINDOW:
+        q.popleft()
 
 
 def is_editor(request: Request) -> bool:
@@ -81,19 +94,23 @@ class AuthIn(BaseModel):
 def login(body: AuthIn, request: Request, response: Response):
     st = get_settings()
     ip = _client_ip(request)
-    q = _FAILS[ip]
     now = time.time()
-    while q and now - q[0] > WINDOW:
-        q.popleft()
-    if len(q) >= MAX_FAILS:
-        wait = int(WINDOW - (now - q[0])) // 60 + 1
-        raise HTTPException(429, f"יותר מדי ניסיונות. נסה שוב בעוד {wait} דקות")
+    for k in [k for k, v in _FAILS.items() if not v or now - v[-1] > WINDOW]:
+        del _FAILS[k]  # שהמילון לא יגדל בלי סוף
+    q = _FAILS[ip]
+    _prune(q, now)
+    _prune(_ALL_FAILS, now)
+    for qq, limit in ((q, MAX_FAILS), (_ALL_FAILS, MAX_FAILS_TOTAL)):
+        if len(qq) >= limit:
+            wait = int(WINDOW - (now - qq[-limit])) // 60 + 1
+            raise HTTPException(429, f"יותר מדי ניסיונות. נסה שוב בעוד {wait} דקות")
     if not st.edit_code:
         raise HTTPException(503, "קוד עריכה לא הוגדר בשרת (EDIT_CODE)")
     if st.is_prod and len(st.edit_code) < MIN_CODE_LEN:
         raise HTTPException(503, f"קוד העריכה בשרת קצר מדי (לפחות {MIN_CODE_LEN} תווים)")
     if not hmac.compare_digest(body.code.strip().encode(), st.edit_code.encode()):
         q.append(now)
+        _ALL_FAILS.append(now)
         raise HTTPException(401, "קוד שגוי")
     q.clear()
     _set_cookie(response, _epoch())

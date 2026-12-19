@@ -196,13 +196,15 @@ function NamedList({ kind, title }: { kind: "teams" | "rooms"; title: string }) 
   const items = roster![kind];
   const [newName, setNewName] = useState("");
 
-  async function act(fn: () => Promise<unknown>, msg?: string) {
+  async function act(fn: () => Promise<unknown>, msg?: string): Promise<boolean> {
     try {
       await fn();
       await reloadRoster();
       if (msg) toast(msg);
+      return true;
     } catch (e) {
       toast((e as Error).message, true);
+      return false;
     }
   }
   const move = (i: number, d: number) => {
@@ -225,7 +227,7 @@ function NamedList({ kind, title }: { kind: "teams" | "rooms"; title: string }) 
       ))}
       <div className="row" style={{ flexWrap: "nowrap" }}>
         <input className="input grow" placeholder="הוסף…" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label={`${title} חדש`} />
-        <button className="btn" disabled={!newName.trim()} onClick={() => act(() => api.createNamed(kind, newName.trim()), "נוסף").then(() => setNewName(""))}><Icon name="plus" size={18} /></button>
+        <button className="btn" disabled={!newName.trim()} onClick={() => act(() => api.createNamed(kind, newName.trim()), "נוסף").then((ok) => ok && setNewName(""))}><Icon name="plus" size={18} /></button>
       </div>
     </div>
   );
@@ -378,7 +380,7 @@ function SettingsTab() {
         <button className="btn" onClick={async () => { try { await api.revokeOthers(); toast("כל המכשירים האחרים נותקו"); } catch (e) { toast((e as Error).message, true); } }}>
           <Icon name="lock" size={18} />נתק את כל המכשירים האחרים
         </button>
-        <button className="btn danger" onClick={async () => { await api.logout(); location.href = "/"; }}>התנתק מהמכשיר הזה</button>
+        <button className="btn danger" onClick={async () => { try { await api.logout(); location.href = "/"; } catch (e) { toast((e as Error).message, true); } }}>התנתק מהמכשיר הזה</button>
       </div>
     </>
   );

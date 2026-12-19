@@ -23,6 +23,21 @@ def test_wrong_code_and_rate_limit(client):
     assert r.status_code == 429  # גם הקוד הנכון נחסם אחרי 5 כישלונות
 
 
+def test_rate_limit_not_bypassed_by_spoofed_forwarded_for(client):
+    """מזייף X-Forwarded-For שונה בכל ניסיון — עדיין נחסם (לפי הערך שהפרוקסי מוסיף, ובמגבלה הכוללת)."""
+    for i in range(5):
+        h = {"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}
+        assert client.post("/api/auth", json={"code": "0000"}, headers=h).status_code == 401
+    h = {"X-Forwarded-For": "10.9.9.9, 203.0.113.7"}
+    assert client.post("/api/auth", json={"code": "4321"}, headers=h).status_code == 429
+    # גם אם כל ניסיון נראה כמו IP אחר לגמרי — אחרי 20 כישלונות הכול נחסם
+    for i in range(15):
+        h = {"X-Forwarded-For": f"198.51.100.{i}"}
+        assert client.post("/api/auth", json={"code": "0000"}, headers=h).status_code == 401
+    h = {"X-Forwarded-For": "192.0.2.1"}
+    assert client.post("/api/auth", json={"code": "4321"}, headers=h).status_code == 429
+
+
 def test_login_sets_cookie(editor):
     assert editor.get("/api/me").json() == {"editor": True}
     r = editor.get("/api/roster")
