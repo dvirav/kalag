@@ -268,6 +268,7 @@ def redraw(id_: int, body: s.RedrawIn, db: Session = Depends(get_db)):
     )
     locks = sv.locks_of(d) if body.keep_locks else []
     sv.run_draw(db, d, settings, absences, body.seed, body.balance, locks)
+    d.published_at = None  # הגרלה חדשה פרטית עד שמפרסמים שוב
     db.commit()
     return sv.draw_out(db, d)
 
@@ -316,6 +317,8 @@ def patch_draw(id_: int, body: s.DrawPatch, db: Session = Depends(get_db)):
     data = body.model_dump(exclude_unset=True)
     if "target_time" in data and data["target_time"] == "":
         data["target_time"] = None
+    if "published" in data:
+        d.published_at = m.utcnow() if data.pop("published") else None
     for k, v in data.items():
         setattr(d, k, v)
     db.commit()
@@ -367,6 +370,23 @@ def stats(db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------ שיתוף (ציבורי)
+
+
+@public.get("/public/latest", response_model=s.DrawOut)
+def public_latest(response: Response, db: Session = Depends(get_db)):
+    """המסדר האחרון שפורסם — לכל מי שנכנס בלי קוד. רק תוצאה, בלי רשימה ובלי עריכה."""
+    d = db.scalar(
+        select(m.Draw)
+        .where(m.Draw.published_at.is_not(None))
+        .order_by(m.Draw.target_date.desc(), m.Draw.published_at.desc())
+        .limit(1)
+        .options(selectinload(m.Draw.assignments), selectinload(m.Draw.absences))
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    if d is None:
+        raise HTTPException(404, "עוד לא פורסם מסדר")
+    return sv.draw_out(db, d, public=True)
 
 
 @public.get("/share/{token}", response_model=s.DrawOut)

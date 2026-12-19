@@ -144,6 +144,16 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
     save(prev, false);
   }
 
+  async function togglePublish() {
+    try {
+      const d = await api.patchDraw(draw.id, { published: !draw.published });
+      setDraw(d);
+      toast(d.published ? "פורסם. כל מי שנכנס בלי קוד רואה את השיבוץ." : "הפרסום בוטל");
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  }
+
   async function toggleFinal() {
     try {
       const d = await api.patchDraw(draw.id, { status: draw.status === "final" ? "draft" : "final" });
@@ -189,6 +199,7 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
           {showTitle ? titleDate(draw.target_date) + (draw.target_time ? ` · ${draw.target_time}` : "") : "תוצאה"}
         </h2>
         <span className={"badge" + (draw.status === "final" ? " final" : "")}>{draw.status === "final" ? "בוצע" : "טיוטה"}</span>
+        {draw.published && <span className="badge pub">מפורסם</span>}
         <div className="seg" style={{ width: 190 }} role="group" aria-label="תצוגה">
           <button className={mode === "sector" ? "on" : ""} onClick={() => setMode("sector")}>לפי גזרה</button>
           <button className={mode === "team" ? "on" : ""} onClick={() => setMode("team")}>לפי צוות</button>
@@ -218,6 +229,12 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
       <DrawBoard draw={draw} people={people} teams={roster.teams} mode={mode} picked={picked} spinT={spinT}
         onPick={mode === "sector" && !saving && spinT == null ? pick : undefined} />
 
+      <button className={"btn big" + (draw.published ? "" : " primary")} onClick={togglePublish}>
+        <Icon name={draw.published ? "x" : "users"} size={20} />{draw.published ? "בטל פרסום" : "פרסם לכולם"}
+      </button>
+      <p className="hint" style={{ margin: "-4px 0 0" }}>
+        {draw.published ? "מפורסם: מי שנכנס בלי קוד רואה את השיבוץ הזה, כולל החלפות שתעשה עכשיו. הגרלה מחדש מבטלת את הפרסום." : "עד שתפרסם, רק אתה רואה את השיבוץ. הגרלות והחלפות נשארות פרטיות."}
+      </p>
       <div className="actions">
         {onRedraw && draw.status === "draft" && (
           <button className="btn" onClick={onRedraw} disabled={redrawing}><Icon name="dice" size={18} />הגרל שוב</button>

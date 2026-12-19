@@ -66,7 +66,7 @@ export const api = {
     req<Draw>("POST", `/draws/${id}/redraw`, body),
   putState: (id: number, assignments: Assignment[], absences?: Absence[]) =>
     req<Draw>("PUT", `/draws/${id}/state`, { assignments, absences }),
-  patchDraw: (id: number, body: { status?: "draft" | "final"; note?: string; target_date?: string; target_time?: string }) =>
+  patchDraw: (id: number, body: { status?: "draft" | "final"; published?: boolean; note?: string; target_date?: string; target_time?: string }) =>
     req<Draw>("PATCH", `/draws/${id}`, body),
   getDraw: (id: number) => req<Draw>("GET", `/draws/${id}`),
   listDraws: () => req<DrawSummary[]>("GET", "/draws"),
@@ -74,4 +74,5 @@ export const api = {
   rotateToken: (id: number) => req<Draw>("POST", `/draws/${id}/rotate-token`),
   stats: () => req<Stats>("GET", "/stats"),
   share: (token: string) => req<Draw>("GET", `/share/${encodeURIComponent(token)}`),
+  publicLatest: () => req<Draw>("GET", "/public/latest"),
 };

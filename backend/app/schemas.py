@@ -211,6 +211,7 @@ class DrawStateIn(BaseModel):
 
 class DrawPatch(BaseModel):
     status: Optional[Literal["draft", "final"]] = None
+    published: Optional[bool] = None
     note: Optional[str] = Field(default=None, max_length=500)
     target_date: Optional[dt.date] = None
     target_time: Optional[str] = Field(default=None, pattern=r"^(\d{2}:\d{2})?$")
@@ -243,6 +244,7 @@ class DrawOut(BaseModel):
     target_date: dt.date
     target_time: Optional[str]
     status: str
+    published: bool = False
     note: Optional[str]
     share_token: Optional[str] = None
     seed: Optional[int] = None
@@ -264,6 +266,7 @@ class DrawSummary(BaseModel):
     target_date: dt.date
     target_time: Optional[str]
     status: str
+    published: bool = False
     note: Optional[str]
     assigned: int
     absent: int

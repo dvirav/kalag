@@ -44,6 +44,7 @@ export default function History() {
                 <b>{titleDate(d.target_date)}{d.target_time ? ` · ${d.target_time}` : ""}</b>
                 <span className="small muted">{d.assigned} משובצים · {d.absent} לא משתתפים{d.shortage ? ` · חסרים ${d.shortage}` : ""}</span>
               </Link>
+              {d.published && <span className="badge pub">מפורסם</span>}
               <span className={"badge" + (d.status === "final" ? " final" : "")}>{d.status === "final" ? "בוצע" : "טיוטה"}</span>
               <button className="icon-btn" aria-label="מחק" onClick={() => remove(d)}><Icon name="trash" size={18} /></button>
             </div>

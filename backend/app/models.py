@@ -70,6 +70,8 @@ class Draw(Base):
     settings_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
     note: Mapped[Optional[str]] = mapped_column(String(500))
     share_token: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    # מתי פורסם לצופים (בלי קוד). None = פרטי לעורך.
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     assignments: Mapped[list[Assignment]] = relationship(
         back_populates="draw", cascade="all, delete-orphan", passive_deletes=True

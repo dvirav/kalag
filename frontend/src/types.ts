@@ -71,6 +71,7 @@ export interface Draw {
   target_date: string; // YYYY-MM-DD
   target_time: string | null;
   status: "draft" | "final";
+  published: boolean;
   note: string | null;
   share_token: string | null;
   seed: number | null;
@@ -91,6 +92,7 @@ export interface DrawSummary {
   target_date: string;
   target_time: string | null;
   status: "draft" | "final";
+  published: boolean;
   note: string | null;
   assigned: number;
   absent: number;

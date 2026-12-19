@@ -286,6 +286,7 @@ def draw_out(db: Session, draw: m.Draw, *, public: bool = False) -> s.DrawOut:
         target_date=draw.target_date,
         target_time=draw.target_time,
         status=draw.status,
+        published=draw.published_at is not None,
         note=draw.note,
         share_token=None if public else draw.share_token,
         seed=None if public else snap.get("seed"),
@@ -327,5 +328,5 @@ def draw_summary(draw: m.Draw) -> s.DrawSummary:
     return s.DrawSummary(
         id=draw.id, created_at=draw.created_at, target_date=draw.target_date,
         target_time=draw.target_time, status=draw.status, note=draw.note,
-        assigned=len(draw.assignments), absent=len(draw.absences), shortage=shortage,
+        published=draw.published_at is not None, assigned=len(draw.assignments), absent=len(draw.absences), shortage=shortage,
     )

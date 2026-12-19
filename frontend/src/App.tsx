@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { AppProvider, useApp } from "./store";
 import Login from "./pages/Login";
@@ -8,6 +8,7 @@ import DrawPage from "./pages/DrawPage";
 import RosterPage from "./pages/RosterPage";
 import History from "./pages/History";
 import SharePage from "./pages/SharePage";
+import PublicHome from "./pages/PublicHome";
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
 
 function Shell() {
   const loc = useLocation();
+  const nav = useNavigate();
   const [editor, setEditor] = useState<boolean | null>(null);
   const { reloadRoster, roster } = useApp();
 
@@ -44,7 +46,15 @@ function Shell() {
     );
   }
   if (editor === null) return null;
-  if (!editor) return <Login onDone={() => setEditor(true)} />;
+  if (!editor) {
+    // בלי קוד: רואים את המסדר האחרון שפורסם. קוד נדרש רק לעורך.
+    return (
+      <Routes>
+        <Route path="/login" element={<Login onDone={() => { setEditor(true); nav("/"); }} />} />
+        <Route path="*" element={<PublicHome />} />
+      </Routes>
+    );
+  }
   if (!roster) return null;
 
   return (

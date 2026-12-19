@@ -210,6 +210,7 @@ textarea.input { padding: 10px 12px; min-height: 160px; line-height: 1.5; }
 .result-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .badge { font-size: 13px; padding: 3px 10px; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-weight: 500; }
 .badge.final { background: #16a34a; color: #fff; }
+.badge.pub { background: var(--accent); color: var(--accent-ink); }
 .card { border-radius: var(--radius); background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow); }
 .card-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .sq { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex: none; }

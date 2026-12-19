@@ -265,7 +265,7 @@ def test_every_write_route_requires_code(client):
     from app.main import app
 
     open_routes = {("POST", "/api/auth"), ("POST", "/api/logout"), ("GET", "/api/me"),
-                   ("GET", "/api/health"), ("GET", "/api/share/{token}")}
+                   ("GET", "/api/health"), ("GET", "/api/share/{token}"), ("GET", "/api/public/latest")}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         for method in ops:
@@ -291,3 +291,27 @@ def test_revoke_other_devices(client):
     assert client.post("/api/auth/revoke-others").status_code == 200
     assert client.get("/api/roster").status_code == 200  # המכשיר שלי נשאר
     assert other.get("/api/roster").status_code == 401  # האחר נותק
+
+
+# ------------------------------------------------------------------ צופים בלי קוד
+
+
+def test_public_latest_shows_only_published(editor):
+    assert editor.get("/api/public/latest").status_code == 404
+    d1 = _create(editor, seed=21)
+    d2 = _create(editor, seed=22)
+    anon = editor.__class__(editor.app)
+    assert anon.get("/api/public/latest").status_code == 404  # טיוטות לא נראות
+    r = editor.patch(f"/api/draws/{d1['id']}", json={"published": True}).json()
+    assert r["published"] is True
+    pub = anon.get("/api/public/latest").json()
+    assert pub["id"] == d1["id"] and pub["share_token"] is None and pub["seed"] is None
+    assert len(pub["people"]) == 47
+    # הגרלה מחדש מבטלת פרסום
+    editor.post(f"/api/draws/{d1['id']}/redraw", json={"seed": 5})
+    assert anon.get("/api/public/latest").status_code == 404
+    editor.patch(f"/api/draws/{d2['id']}", json={"published": True})
+    assert anon.get("/api/public/latest").json()["id"] == d2["id"]
+    # עדיין אי אפשר לערוך או לראות רשימה
+    assert anon.get("/api/roster").status_code == 401
+    assert anon.post("/api/draws", json={"target_date": "2026-12-20"}).status_code == 401
