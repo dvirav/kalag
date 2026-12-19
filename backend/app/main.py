@@ -62,6 +62,7 @@ def spa(path: str):
             headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif path in ("sw.js", "manifest.webmanifest"):
             headers["Cache-Control"] = "no-cache"
-        return FileResponse(target, headers=headers)
+        media = "application/manifest+json" if path.endswith(".webmanifest") else None
+        return FileResponse(target, headers=headers, media_type=media)
     # כל נתיב אחר → index.html (ניתוב בצד הלקוח)
     return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})

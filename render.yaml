@@ -1,0 +1,16 @@
+# Render Blueprint — שירות web אחד (Docker). ה-DB הוא Postgres חינמי ב-Neon (לא פג אחרי 30 יום).
+services:
+  - type: web
+    name: misdar
+    runtime: docker
+    plan: starter          # $7 לחודש, לא נרדם לפני מסדר
+    region: frankfurt      # הקרוב לישראל
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL  # מחרוזת החיבור של Neon (postgresql://...?sslmode=require)
+        sync: false
+      - key: EDIT_CODE     # קוד העריכה — רק שלך, לפחות 6 תווים
+        sync: false
+      - key: SECRET_KEY    # חותם את ה-cookie. נוצר אוטומטית ונשאר קבוע.
+        generateValue: true
