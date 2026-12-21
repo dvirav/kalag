@@ -28,6 +28,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment, linprog
 
 Scope = Literal["all", "team", "room"]
+Gender = Optional[Literal["m", "f"]]  # None = כולם; "f" = רק דיירות חדר בנות; "m" = כל השאר
 Id = Hashable
 
 INVALID = 1e9  # שיבוץ שמפר אילוץ קשה
@@ -47,6 +48,7 @@ class Person:
     id: Id
     team_id: Optional[Id] = None
     room_id: Optional[Id] = None
+    girl: bool = False  # גרה בחדר שמסומן "חדר בנות"
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class Unit:
     label: Optional[str]  # לתצוגה: "חדר 110" / "צוות ממן" / None
     team_id: Optional[Id] = None  # אם מוגדר — רק אנשי הצוות
     room_id: Optional[Id] = None  # אם מוגדר — רק דיירי החדר
+    gender: Gender = None  # אם מוגדר — רק בנות / רק בנים
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,7 @@ class Sector:
     cleaners: int
     units: int = 1  # רלוונטי רק ל-scope="all"
     enabled: bool = True
+    gender: Gender = None  # רק ל-scope="all": מגורי בנים / מגורי בנות
 
 
 @dataclass(frozen=True)
@@ -125,15 +129,20 @@ def build_units(sector: Sector, teams: Sequence[Named], rooms: Sequence[Named]) 
     if sector.scope == "team":
         return [Unit(f"team:{t.id}", f"צוות {t.name}", team_id=t.id) for t in teams]
     n = max(0, sector.units)
+    g = sector.gender
     if n == 1:
-        return [Unit("all:1", None)]
-    return [Unit(f"all:{i}", str(i)) for i in range(1, n + 1)]
+        return [Unit("all:1", None, gender=g)]
+    return [Unit(f"all:{i}", str(i), gender=g) for i in range(1, n + 1)]
 
 
 def eligible(person: Person, unit: Unit) -> bool:
     if unit.room_id is not None and person.room_id != unit.room_id:
         return False
     if unit.team_id is not None and person.team_id != unit.team_id:
+        return False
+    if unit.gender == "f" and not person.girl:
+        return False
+    if unit.gender == "m" and person.girl:
         return False
     return True
 
@@ -428,12 +437,19 @@ def violations(
             out.append(f"שיבוץ לא מוכר: {a}")
             continue
         if not eligible(p, u):
-            what = "לא גר ב" + (u.label or "") if u.room_id is not None else "לא שייך ל" + (u.label or "")
+            if u.gender is not None:
+                where = s.name if s else "הגזרה"
+                what = f"לא גר/ה בחדר בנות — לא ל{where}" if u.gender == "f" else f"גרה בחדר בנות — לא ל{where}"
+            elif u.room_id is not None:
+                what = "לא גר ב" + (u.label or "")
+            else:
+                what = "לא שייך ל" + (u.label or "")
             out.append(f"צוער {a.person_id} {what}")
         k = (a.sector_id, a.unit_key)
         count[k] = count.get(k, 0) + 1
     for (sid, key), n in count.items():
         s = sector_by_id.get(sid)
         if s and n > s.cleaners:
-            out.append(f"{s.name} {unit_by_key[(sid, key)].label or ''}: {n} מנקים במקום {s.cleaners}".strip())
+            where = " ".join(x for x in (s.name, unit_by_key[(sid, key)].label) if x)
+            out.append(f"{where}: {n} מנקים במקום {s.cleaners}")
     return out

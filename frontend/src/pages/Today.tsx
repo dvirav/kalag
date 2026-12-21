@@ -60,6 +60,10 @@ export default function Today() {
   const available = activePeople.length - absentIds.length;
   const needed = sectors.reduce((n, s) => n + countOf(s).c * unitCount(s, r), 0);
   const free = available - needed;
+  // מגורי בנים / בנות: כמה זמינים מכל מין (בנות = דיירות חדר שמסומן "בנות")
+  const girlsRooms = new Set(r.rooms.filter((x) => x.girls).map((x) => x.id));
+  const availGirls = activePeople.filter((p) => !absences[p.id] && p.room_id != null && girlsRooms.has(p.room_id)).length;
+  const availOf = (s: Sector) => (s.gender === "f" ? availGirls : s.gender === "m" ? available - availGirls : null);
 
   function setCount(s: Sector, c: number) {
     setCounts((m) => ({ ...m, [s.id]: { c } }));
@@ -184,9 +188,16 @@ export default function Today() {
           <div className="tiles">
             {onTiles.map((s) => {
               const { c } = countOf(s);
+              const av = availOf(s);
               return (
                 <div key={s.id} className="tile" style={{ background: tileColor(s.color) }}>
                   <div className="name"><Icon name={s.icon} /><span>{s.name} <span className="units">{unitsLabel(s, r)}</span></span></div>
+                  {av != null && (
+                    <div className={"gender-note" + (c * unitCount(s, r) > av ? " bad" : "")}>
+                      {s.gender === "f" ? `${av} בנות זמינות` : `${av} בנים זמינים`}
+                      {c * unitCount(s, r) > av ? " · לא מספיק!" : ""}
+                    </div>
+                  )}
                   <div className="pair">
                     <label>מנקים
                       <select className="num-select" value={c} onChange={(e) => setCount(s, Number(e.target.value))}>

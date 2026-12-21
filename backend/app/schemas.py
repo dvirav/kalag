@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Scope = Literal["all", "team", "room"]
+Gender = Optional[Literal["m", "f"]]
 
 
 class ORM(BaseModel):
@@ -34,8 +35,12 @@ class TeamOut(ORM):
     order: int
 
 
-RoomIn = TeamIn
-RoomOut = TeamOut
+class RoomIn(TeamIn):
+    girls: Optional[bool] = None
+
+
+class RoomOut(TeamOut):
+    girls: bool = False
 
 
 class PersonIn(BaseModel):
@@ -77,6 +82,7 @@ class SectorIn(BaseModel):
     color: str = Field(default="#1d4ed8", pattern=r"^#[0-9a-fA-F]{6}$")
     order: Optional[int] = None
     enabled: bool = True
+    gender: Gender = None
 
 
 class SectorPatch(BaseModel):
@@ -88,6 +94,7 @@ class SectorPatch(BaseModel):
     color: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     order: Optional[int] = None
     enabled: Optional[bool] = None
+    gender: Gender = None
 
 
 class SectorOut(ORM):
@@ -100,6 +107,7 @@ class SectorOut(ORM):
     color: str
     order: int
     enabled: bool
+    gender: Gender = None
 
 
 class ReorderIn(BaseModel):
@@ -218,6 +226,7 @@ class DrawSector(BaseModel):
     cleaners: int
     icon: str
     color: str
+    gender: Gender = None
     unit_keys: list[list[Optional[str]]]  # [[key, label], ...]
 
 
@@ -284,3 +293,21 @@ class ImportantOut(BaseModel):
 
 class ImportantIn(BaseModel):
     text: str = Field(max_length=8000)
+
+
+class PointIn(BaseModel):
+    """נקודה אחת בדגשים — מוסיפים/מורידים מכל מכשיר, גם בלי קוד.
+    section = הכותרת שתחתיה (בלי הנקודתיים); None = לפני הכותרת הראשונה."""
+
+    text: str = Field(min_length=1, max_length=200)
+    section: Optional[str] = Field(default=None, max_length=200)
+    index: Optional[int] = Field(default=None, ge=0, le=500)  # מקום בתוך הכותרת (לביטול מחיקה)
+
+    @field_validator("text")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        # שורה אחת, בלי סימני תבליט ובלי נקודתיים בסוף (שלא תהפוך לכותרת) או "!" בהתחלה (הערה)
+        v = " ".join(v.split()).lstrip("-•*! ").rstrip(":： ").strip()
+        if not v:
+            raise ValueError("נקודה ריקה")
+        return v

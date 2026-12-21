@@ -103,7 +103,7 @@ def _sector_configs(db: Session, overrides: Optional[list[s.SectorSetting]]) -> 
         out.append(
             m.Sector(
                 id=x.id, name=x.name, scope=x.scope, units=u, cleaners=c,
-                icon=x.icon, color=x.color, order=x.order, enabled=True,
+                icon=x.icon, color=x.color, order=x.order, enabled=True, gender=x.gender,
             )
         )
     return out
@@ -112,16 +112,20 @@ def _sector_configs(db: Session, overrides: Optional[list[s.SectorSetting]]) -> 
 def _snapshot_sectors(sectors: list[m.Sector], teams, rooms) -> list[dict]:
     out = []
     for x in sectors:
-        a = alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units)
+        a = alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units, gender=x.gender)
         units = alg.build_units(a, teams, rooms)
         out.append(
             dict(
                 id=x.id, name=x.name, scope=x.scope, units=x.units, cleaners=x.cleaners,
-                icon=x.icon, color=x.color,
+                icon=x.icon, color=x.color, gender=x.gender,
                 unit_keys=[[u.key, u.label] for u in units],
             )
         )
     return out
+
+
+def _girls_rooms(db: Session) -> set[int]:
+    return set(db.scalars(select(m.Room.id).where(m.Room.girls.is_(True))))
 
 
 def _validate_absences(db: Session, absences: list[s.AbsenceIn]) -> list[s.AbsenceIn]:
@@ -154,10 +158,11 @@ def run_draw(
     teams = [alg.Named(t.id, t.name) for t in ordered(db, m.Team)]
     rooms = [alg.Named(r.id, r.name) for r in ordered(db, m.Room)]
     people_rows = list(db.scalars(select(m.Person).where(m.Person.active.is_(True))))
-    people = [alg.Person(p.id, p.team_id, p.room_id) for p in people_rows]
+    girls_rooms = _girls_rooms(db)
+    people = [alg.Person(p.id, p.team_id, p.room_id, p.room_id in girls_rooms) for p in people_rows]
     sectors = _sector_configs(db, sector_settings)
     alg_sectors = [
-        alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units) for x in sectors
+        alg.Sector(x.id, x.name, x.scope, x.cleaners, x.units, gender=x.gender) for x in sectors
     ]
     history = compute_history(db, exclude_draw_id=draw.id) if balance else {}
 
@@ -217,9 +222,13 @@ def current_sector_settings(draw: m.Draw) -> list[s.SectorSetting]:
 def _alg_world(db: Session, snap_sectors: list[dict]):
     teams = [alg.Named(t.id, t.name) for t in ordered(db, m.Team)]
     rooms = [alg.Named(r.id, r.name) for r in ordered(db, m.Room)]
-    people = [alg.Person(p.id, p.team_id, p.room_id) for p in db.scalars(select(m.Person))]
+    girls_rooms = _girls_rooms(db)
+    people = [
+        alg.Person(p.id, p.team_id, p.room_id, p.room_id in girls_rooms)
+        for p in db.scalars(select(m.Person))
+    ]
     sectors = [
-        alg.Sector(x["id"], x["name"], x["scope"], x["cleaners"], x["units"])
+        alg.Sector(x["id"], x["name"], x["scope"], x["cleaners"], x["units"], gender=x.get("gender"))
         for x in snap_sectors
     ]
     return people, sectors, teams, rooms

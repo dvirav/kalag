@@ -270,6 +270,11 @@ textarea.input { padding: 10px 12px; min-height: 160px; line-height: 1.5; }
   text-align: center; font-weight: 500;
 }
 .toast.err { background: var(--danger); color: #fff; }
+.toast.with-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; text-align: start; }
+.toast-action {
+  min-height: 40px; padding: 0 14px; border-radius: 10px; border: 0;
+  background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; font-weight: 700; font-size: 15px;
+}
 
 /* ------------------------------------------------------------ טבלאות */
 
@@ -303,12 +308,41 @@ tr.st-update td:first-child { color: var(--accent); font-weight: 600; }
 .area-btn .ac { font-size: 13px; opacity: 0.85; }
 .area-btn:active { transform: scale(0.98); }
 .sq.big { width: 44px; height: 44px; border-radius: 12px; }
-.card.important { padding: 16px; gap: 6px; }
-.card.important h3 { font-size: 17px; font-weight: 700; margin-top: 8px; }
-.card.important h3:first-child { margin-top: 0; }
-.card.important ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 17px; }
-.card.important li::marker { color: var(--muted); }
+/* דף תדריך: כותרת עם פס בצבע המתחם, נקודות עם תבליט ריבועי, הערות מודגשות */
+.card.important { padding: 6px 16px; gap: 0; }
+.imp-sec { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; }
+.imp-sec + .imp-sec { border-top: 1px solid var(--line); }
+.imp-sec h3 {
+  font-size: 17px; font-weight: 800; line-height: 1.25;
+  border-inline-start: 4px solid var(--area, var(--accent)); padding-inline-start: 10px;
+}
+.imp-pt { display: flex; align-items: flex-start; gap: 10px; font-size: 17px; line-height: 1.45; }
+.imp-pt .bullet {
+  flex: none; width: 8px; height: 8px; border-radius: 2px; margin-top: 0.62em;
+  background: var(--area, var(--accent)); transform: rotate(45deg);
+}
+.imp-pt .pl { font-weight: 700; }
+.imp-note {
+  display: flex; align-items: flex-start; gap: 8px; font-size: 15px; font-weight: 600; line-height: 1.4;
+  padding: 9px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--area, var(--accent)) 14%, transparent); color: var(--ink);
+}
+.imp-note svg { flex: none; margin-top: 1px; color: var(--area, var(--accent)); }
+.editing .imp-pt { align-items: center; }
+.editing .imp-pt .bullet { margin-top: 0; }
+.pt-x { width: 36px; height: 36px; color: var(--danger); background: transparent; }
+.imp-add { display: flex; gap: 8px; align-items: center; padding-top: 4px; }
+.imp-add .input { min-height: 44px; }
+.card.important.editing:not(:has(.imp-sec)) { padding: 14px 16px; }
 .area-pill { color: var(--ink); border-style: solid; }
+/* חדר בנות (רשימה) ומספר הזמינים במגורי בנים/בנות (מסך המסדר) */
+.girls-chip {
+  flex: none; min-height: 44px; padding: 0 12px; border-radius: 22px;
+  border: 1.5px dashed var(--line); background: transparent; color: var(--muted); font-weight: 600;
+}
+.girls-chip.on { border: 1.5px solid #c026d3; background: color-mix(in srgb, #c026d3 16%, transparent); color: var(--ink); }
+.tile .gender-note { font-size: 13px; opacity: 0.92; margin-top: -4px; }
+.tile .gender-note.bad { font-weight: 700; opacity: 1; background: rgba(0, 0, 0, 0.22); border-radius: 8px; padding: 2px 8px; align-self: flex-start; }
 .imp-link { font-weight: 600; }
 .imp-link .grow { flex: 1; }
 .flip { transform: scaleX(-1); }

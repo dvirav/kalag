@@ -2,14 +2,16 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { api } from "./api";
 import type { Roster } from "./types";
 
-interface Toast { msg: string; err?: boolean }
+export interface ToastAction { label: string; run: () => void }
+interface Toast { msg: string; err?: boolean; action?: ToastAction }
 
 interface Ctx {
   roster: Roster | null;
   reloadRoster: () => Promise<Roster | null>;
   setRoster: (r: Roster) => void;
-  toast: (msg: string, err?: boolean) => void;
+  toast: (msg: string, err?: boolean, action?: ToastAction) => void;
   current: Toast | null;
+  dismissToast: () => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -19,10 +21,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<Toast | null>(null);
   const timer = useRef<number>();
 
-  const toast = useCallback((msg: string, err?: boolean) => {
-    setCurrent({ msg, err });
+  const toast = useCallback((msg: string, err?: boolean, action?: ToastAction) => {
+    setCurrent({ msg, err, action });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCurrent(null), err ? 4500 : 2200);
+    timer.current = window.setTimeout(() => setCurrent(null), action ? 6000 : err ? 4500 : 2200);
+  }, []);
+  const dismissToast = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setCurrent(null);
   }, []);
 
   const reloadRoster = useCallback(async () => {
@@ -36,7 +42,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [toast]);
 
-  const value = useMemo(() => ({ roster, reloadRoster, setRoster, toast, current }), [roster, reloadRoster, toast, current]);
+  const value = useMemo(
+    () => ({ roster, reloadRoster, setRoster, toast, current, dismissToast }),
+    [roster, reloadRoster, toast, current, dismissToast],
+  );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 

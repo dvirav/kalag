@@ -85,12 +85,17 @@ export default function DrawView({ draw, setDraw, roster, onRedraw, redrawing, s
     }
   }
 
-  /** בעיות שההחלפה יוצרת: מישהו ביחידת חדר/צוות שהוא לא שייך אליה */
+  /** בעיות שההחלפה יוצרת: מישהו ביחידת חדר/צוות שהוא לא שייך אליה, או בן/בת בגזרה של המין השני */
   function problemsOf(next: Assignment[], touched: number[]): string[] {
     const out: string[] = [];
+    const girlsRooms = new Set(roster.rooms.filter((r) => r.girls).map((r) => r.id));
     for (const a of next) {
       if (!touched.includes(a.person_id)) continue;
       const p = people.get(a.person_id);
+      const sec = draw.sectors.find((x) => x.id === a.sector_id);
+      const girl = p?.room_id != null && girlsRooms.has(p.room_id);
+      if (sec?.gender === "f" && !girl) out.push(`${name(a.person_id)} לא גר/ה בחדר בנות — לא ל${sec.name}`);
+      if (sec?.gender === "m" && girl) out.push(`${name(a.person_id)} גרה בחדר בנות — לא ל${sec.name}`);
       const [kind, idStr] = a.unit_key.split(":");
       const id = Number(idStr);
       if (kind === "room" && p?.room_id !== id) out.push(`${name(a.person_id)} לא גר בחדר ${roomName(id) ?? ""}`);

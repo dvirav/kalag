@@ -11,7 +11,7 @@ from app.algorithm import (
     assign,
     violations,
 )
-from app.seed_data import ROOMS, SECTORS, TEAMS, fake_roster
+from app.seed_data import GIRLS_ROOMS, ROOMS, SECTORS, TEAMS, fake_roster
 
 
 # ------------------------------------------------------------------ fixtures
@@ -22,10 +22,10 @@ def world():
     rooms = [Named(i, n) for i, n in enumerate(ROOMS)]
     tid = {t.name: t.id for t in teams}
     rid = {r.name: r.id for r in rooms}
-    people = [Person(i, tid[t], rid[r]) for i, (_, t, r) in enumerate(fake_roster())]
+    people = [Person(i, tid[t], rid[r], r in GIRLS_ROOMS) for i, (_, t, r) in enumerate(fake_roster())]
     sectors = [
-        Sector(i, name, scope, cleaners, units)
-        for i, (name, scope, units, cleaners, _, _) in enumerate(SECTORS)
+        Sector(i, name, scope, cleaners, units, gender=gender)
+        for i, (name, scope, units, cleaners, _, _, gender) in enumerate(SECTORS)
     ]
     return people, sectors, teams, rooms
 
@@ -273,3 +273,50 @@ def test_balance_off_is_pure_random():
     res2 = assign(people, sectors, teams, rooms, history=hist, seed=9, balance=True)
     heavy2 = sum(1 for a in res2.assignments if a.person_id < 20)
     assert heavy2 < heavy
+
+
+# ------------------------------------------------------------------ מגורי בנים / בנות
+
+
+def test_gender_sectors_only_take_matching_people():
+    people, sectors, teams, rooms = world()
+    girls = {p.id for p in people if p.girl}
+    assert 5 <= len(girls) <= 10
+    by_name = {x.name: x for x in sectors}
+    boys_s, girls_s = by_name["מגורי בנים"], by_name["מגורי בנות"]
+    sectors = [
+        Sector(x.id, x.name, x.scope, {boys_s.id: 4, girls_s.id: 3}.get(x.id, x.cleaners), x.units, gender=x.gender)
+        for x in sectors
+    ]
+    for seed in range(40):
+        res = assign(people, sectors, teams, rooms, seed=seed)
+        check_hard(res, people, sectors, teams, rooms)
+        in_girls = [a.person_id for a in res.assignments if a.sector_id == girls_s.id]
+        in_boys = [a.person_id for a in res.assignments if a.sector_id == boys_s.id]
+        assert len(in_girls) == 3 and set(in_girls) <= girls
+        assert len(in_boys) == 4 and not set(in_boys) & girls
+        assert not res.shortages
+
+
+def test_gender_sector_shortage_when_not_enough_girls():
+    people, sectors, teams, rooms = world()
+    girls = [p.id for p in people if p.girl]
+    girls_s = next(x for x in sectors if x.gender == "f")
+    sectors = [
+        Sector(x.id, x.name, x.scope, len(girls) + 2 if x.id == girls_s.id else 0, x.units, gender=x.gender)
+        for x in sectors
+    ]
+    res = assign(people, sectors, teams, rooms, seed=1)
+    check_hard(res, people, sectors, teams, rooms)
+    assert {a.person_id for a in res.assignments} == set(girls)
+    assert [(s.sector_id, s.missing) for s in res.shortages] == [(girls_s.id, 2)]
+
+
+def test_violation_for_boy_in_girls_sector():
+    people, sectors, teams, rooms = world()
+    girls_s = next(x for x in sectors if x.gender == "f")
+    boy = next(p for p in people if not p.girl)
+    from app.algorithm import Assignment
+
+    v = violations([Assignment(boy.id, girls_s.id, "all:1", None)], people, sectors, teams, rooms)
+    assert "לא גר/ה בחדר בנות — לא למגורי בנות" in v[0]

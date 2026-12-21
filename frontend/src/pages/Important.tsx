@@ -7,7 +7,7 @@ import { useApp } from "../store";
 import type { ImportantArea } from "../types";
 import { tileColor } from "../util";
 
-/** דגשים למסדר: כפתור לכל מתחם. כולם רואים; רק העורך משנה. */
+/** דגשים למסדר: כפתור לכל מתחם. כולם רואים ומוסיפים/מורידים נקודות; את הטקסט המלא (כותרות, הערות) — רק העורך. */
 
 function useImportant() {
   const [areas, setAreas] = useState<ImportantArea[] | null>(null);
@@ -18,26 +18,32 @@ function useImportant() {
   return { areas, setAreas, err };
 }
 
-/** שורה לכל דגש. שורה שמסתיימת בנקודתיים היא כותרת. "-" או "•" בתחילת שורה לא נחוצים. */
-type Block = { kind: "head"; text: string } | { kind: "items"; items: string[] };
+/** פורמט הטקסט: שורה = נקודה; שורה שנגמרת בנקודתיים = כותרת; שורה שמתחילה ב-"!" = הערה מודגשת.
+ *  "-" או "•" בתחילת שורה לא נחוצים. אותו פורמט מפרש השרת כשמוסיפים/מורידים נקודה. */
+type Row = { kind: "point"; text: string; idx: number } | { kind: "note"; text: string };
+type Section = { head: string | null; rows: Row[] };
 
-function parse(text: string): Block[] {
-  const out: Block[] = [];
+function parse(text: string): Section[] {
+  const out: Section[] = [{ head: null, rows: [] }];
   for (const raw of text.split("\n")) {
     const line = raw.trim().replace(/^[-•*]\s*/, "");
     if (!line) continue;
-    if (/[:：]$/.test(line)) {
-      out.push({ kind: "head", text: line.slice(0, -1).trim() });
-      continue;
-    }
-    const last = out[out.length - 1];
-    if (last?.kind === "items") last.items.push(line);
-    else out.push({ kind: "items", items: [line] });
+    const cur = out[out.length - 1];
+    if (/[:：]$/.test(line)) out.push({ head: line.slice(0, -1).trim(), rows: [] });
+    else if (line.startsWith("!")) cur.rows.push({ kind: "note", text: line.slice(1).trim() });
+    else cur.rows.push({ kind: "point", text: line, idx: cur.rows.filter((r) => r.kind === "point").length });
   }
-  return out;
+  return out[0].rows.length ? out : out.slice(1);
 }
 
-const countItems = (text: string) => parse(text).reduce((n, b) => n + (b.kind === "items" ? b.items.length : 0), 0);
+const countItems = (text: string) => parse(text).reduce((n, b) => n + b.rows.filter((r) => r.kind === "point").length, 0);
+
+/** "תווית: טקסט" — התווית מודגשת (רק כשהיא קצרה, ורק עם רווח אחרי הנקודתיים, כך ש-08:00 לא נחתך) */
+function PointText({ text }: { text: string }) {
+  const m = text.match(/^(.{1,48}?):\s+(.+)$/);
+  if (!m) return <>{text}</>;
+  return <><b className="pl">{m[1]}:</b> {m[2]}</>;
+}
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -79,7 +85,7 @@ export function ImportantHome({ editor }: { editor: boolean }) {
           })}
         </div>
       )}
-      {editor && <p className="hint">כל מי שנכנס לאפליקציה רואה את הדגשים, גם בלי קוד. רק עם קוד העריכה אפשר לשנות אותם.</p>}
+      <p className="hint">כל אחד יכול להוסיף ולהסיר נקודות בתוך מתחם.{editor ? " כותרות והערות — רק בעריכת הטקסט המלא (עם קוד)." : ""}</p>
     </div>
   );
 }
@@ -89,19 +95,25 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
   const { areas, setAreas, err } = useImportant();
   const { toast } = useApp();
   const [draft, setDraft] = useState<string | null>(null);
+  const [points, setPoints] = useState(false); // מצב "הוסף / הסר נקודות" — לכולם
   const [busy, setBusy] = useState(false);
 
   const area = areas?.find((a) => a.key === key);
   const others = areas?.filter((a) => a.key !== key) ?? [];
 
-  useEffect(() => setDraft(null), [key]);
+  useEffect(() => {
+    setDraft(null);
+    setPoints(false);
+  }, [key]);
+
+  const replace = (saved: ImportantArea) => setAreas((list) => list && list.map((a) => (a.key === saved.key ? saved : a)));
+  const refresh = () => api.important().then(setAreas).catch(() => {});
 
   async function save() {
     if (!area || draft == null) return;
     setBusy(true);
     try {
-      const saved = await api.putImportant(area.key, draft);
-      setAreas((list) => list && list.map((a) => (a.key === saved.key ? saved : a)));
+      replace(await api.putImportant(area.key, draft));
       setDraft(null);
       toast("הדגשים נשמרו");
     } catch (e) {
@@ -111,10 +123,40 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
     }
   }
 
-  const blocks = area ? parse(area.text) : [];
+  async function add(text: string, section: string | null, index?: number): Promise<boolean> {
+    if (!area) return false;
+    setBusy(true);
+    try {
+      replace(await api.addPoint(area.key, text, section, index));
+      return true;
+    } catch (e) {
+      toast((e as Error).message, true);
+      refresh();
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(row: { text: string; idx: number }, section: string | null) {
+    if (!area) return;
+    setBusy(true);
+    try {
+      replace(await api.removePoint(area.key, row.text, section));
+      toast("הנקודה הוסרה", false, { label: "בטל", run: () => add(row.text, section, row.idx) });
+    } catch (e) {
+      toast((e as Error).message, true);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sections = area ? parse(area.text) : [];
+  const style = area ? ({ "--area": tileColor(area.color) } as React.CSSProperties) : undefined;
 
   return (
-    <div className="page narrow">
+    <div className="page narrow" style={style}>
       <div className="topbar">
         <div className="row" style={{ flexWrap: "nowrap", gap: 12 }}>
           <BackLink to="/important" label="חזרה לכל המתחמים" />
@@ -130,13 +172,33 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
 
       {area && draft == null && (
         <>
-          {blocks.length ? (
-            <div className="card important">
-              {blocks.map((b, i) =>
-                b.kind === "head"
-                  ? <h3 key={i}>{b.text}</h3>
-                  : <ul key={i}>{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul>,
-              )}
+          {sections.length ? (
+            <div className={"card important" + (points ? " editing" : "")}>
+              {sections.map((sec, i) => (
+                <section key={i} className="imp-sec">
+                  {sec.head && <h3>{sec.head}</h3>}
+                  {sec.rows.map((r, j) =>
+                    r.kind === "note" ? (
+                      <div key={j} className="imp-note"><Icon name="alert" size={18} /><span>{r.text}</span></div>
+                    ) : (
+                      <div key={j} className="imp-pt">
+                        <span className="bullet" aria-hidden="true" />
+                        <span className="grow"><PointText text={r.text} /></span>
+                        {points && (
+                          <button className="icon-btn pt-x" aria-label={`הסר: ${r.text}`} disabled={busy} onClick={() => remove(r, sec.head)}>
+                            <Icon name="x" size={18} />
+                          </button>
+                        )}
+                      </div>
+                    ),
+                  )}
+                  {points && <AddPoint busy={busy} label={sec.head ?? area.name} onAdd={(t) => add(t, sec.head)} />}
+                </section>
+              ))}
+            </div>
+          ) : points ? (
+            <div className="card important editing">
+              <AddPoint busy={busy} label={area.name} onAdd={(t) => add(t, null)} />
             </div>
           ) : (
             <div className="empty" style={{ padding: "24px 16px" }}>
@@ -144,11 +206,17 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
               <h2>עוד לא נכתבו דגשים</h2>
             </div>
           )}
-          {area.updated_at && blocks.length > 0 && <p className="hint" style={{ margin: 0 }}>עודכן {when(area.updated_at)}</p>}
-          {editor && (
-            <button className="btn primary big" onClick={() => setDraft(area.text)}>
-              <Icon name="edit" />{blocks.length ? "ערוך דגשים" : "כתוב דגשים"}
-            </button>
+          {area.updated_at && sections.length > 0 && <p className="hint" style={{ margin: 0 }}>עודכן {when(area.updated_at)}</p>}
+          {points ? (
+            <>
+              <button className="btn primary big" onClick={() => setPoints(false)}><Icon name="check" />סיום</button>
+              <p className="hint" style={{ margin: 0 }}>כל מי שנכנס לאפליקציה יכול להוסיף ולהסיר נקודות. נקודה שהוסרה בטעות — "בטל" בהודעה שקופצת.</p>
+            </>
+          ) : (
+            <button className="btn big" onClick={() => setPoints(true)}><Icon name="edit" />הוסף / הסר נקודות</button>
+          )}
+          {editor && !points && (
+            <button className="link-btn" onClick={() => setDraft(area.text)}>עריכת הטקסט המלא (כותרות והערות)</button>
           )}
         </>
       )}
@@ -157,9 +225,9 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
         <div className="result">
           <label htmlFor="imp" className="small">דגשים ל{area.name}</label>
           <textarea id="imp" className="input" dir="rtl" autoFocus value={draft} maxLength={8000}
-            style={{ minHeight: 280 }} onChange={(e) => setDraft(e.target.value)}
-            placeholder={"שורה לכל דגש. לדוגמה:\nמיטות:\nשמיכה מתוחה בלי קמטים\nאין חפצים מתחת למיטה"} />
-          <p className="hint" style={{ margin: 0 }}>שורה לכל דגש. שורה שנגמרת בנקודתיים (:) תהיה כותרת.</p>
+            style={{ minHeight: 320 }} onChange={(e) => setDraft(e.target.value)}
+            placeholder={"שורה לכל דגש. לדוגמה:\n! רק כשהפלוגה שלנו מעמידה את המסדר\nמיטות:\nשמיכה מתוחה בלי קמטים\nאבק: מדפים, תריסים וחלונות"} />
+          <p className="hint" style={{ margin: 0 }}>שורה לכל דגש. שורה שנגמרת בנקודתיים (:) היא כותרת. שורה שמתחילה ב-! היא הערה מודגשת. "תווית: טקסט" — התווית מודגשת.</p>
           <div className="actions">
             <button className="btn primary" disabled={busy} onClick={save}><Icon name="check" />שמור</button>
             <button className="btn" disabled={busy} onClick={() => setDraft(null)}>ביטול</button>
@@ -167,7 +235,7 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
         </div>
       )}
 
-      {others.length > 0 && draft == null && (
+      {others.length > 0 && draft == null && !points && (
         <div className="off-pills" aria-label="מתחמים אחרים">
           {others.map((a) => (
             <Link key={a.key} to={`/important/${a.key}`} className="off-pill area-pill" style={{ textDecoration: "none" }}>
@@ -177,6 +245,22 @@ export function ImportantAreaPage({ editor }: { editor: boolean }) {
         </div>
       )}
     </div>
+  );
+}
+
+function AddPoint({ busy, label, onAdd }: { busy: boolean; label: string; onAdd: (text: string) => Promise<boolean> }) {
+  const [text, setText] = useState("");
+  const submit = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    if (await onAdd(t)) setText("");
+  };
+  return (
+    <form className="imp-add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <input className="input grow" dir="rtl" value={text} maxLength={200} placeholder="נקודה חדשה…"
+        aria-label={`נקודה חדשה ל${label}`} onChange={(e) => setText(e.target.value)} />
+      <button className="btn" type="submit" disabled={busy || !text.trim()} aria-label="הוסף נקודה"><Icon name="plus" size={18} /></button>
+    </form>
   );
 }
 

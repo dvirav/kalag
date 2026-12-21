@@ -74,11 +74,15 @@ function Shell() {
 }
 
 function ToastView() {
-  const { current } = useApp();
+  const { current, dismissToast } = useApp();
   if (!current) return null;
+  const { action } = current;
   return (
-    <div className={"toast" + (current.err ? " err" : "")} role="status" aria-live="polite">
-      {current.msg}
+    <div className={"toast" + (current.err ? " err" : "") + (action ? " with-action" : "")} role="status" aria-live="polite">
+      <span>{current.msg}</span>
+      {action && (
+        <button className="toast-action" onClick={() => { dismissToast(); action.run(); }}>{action.label}</button>
+      )}
     </div>
   );
 }

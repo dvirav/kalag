@@ -3,7 +3,7 @@ import { api } from "../api";
 import { MenuButton } from "../components/Menu";
 import { Icon, SECTOR_ICONS } from "../icons";
 import { useApp } from "../store";
-import type { ImportResult, Person, Scope, Sector } from "../types";
+import type { Gender, ImportResult, Person, Scope, Sector } from "../types";
 import { tileColor } from "../util";
 
 type Tab = "people" | "import" | "units" | "sectors" | "settings";
@@ -220,6 +220,13 @@ function NamedList({ kind, title }: { kind: "teams" | "rooms"; title: string }) 
         <div key={it.id} className="row" style={{ flexWrap: "nowrap" }}>
           <input className="input grow" defaultValue={it.name} aria-label={`שם ${title}`}
             onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== it.name && act(() => api.renameNamed(kind, it.id, e.target.value.trim()), "שונה")} />
+          {kind === "rooms" && "girls" in it && (
+            <button className={"girls-chip" + (it.girls ? " on" : "")} aria-pressed={it.girls}
+              title="דיירות חדר בנות משובצות רק לגזרות 'רק בנות' (ולא ל'רק בנים')"
+              onClick={() => act(() => api.setRoomGirls(it.id, it.name, !it.girls), it.girls ? `${it.name} כבר לא חדר בנות` : `${it.name} סומן כחדר בנות`)}>
+              בנות
+            </button>
+          )}
           <button className="icon-btn" aria-label="למעלה" disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={18} /></button>
           <button className="icon-btn" aria-label="למטה" disabled={i === items.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={18} /></button>
           <button className="icon-btn" aria-label="מחק" onClick={() => window.confirm(`למחוק את ${it.name}?`) && act(() => api.deleteNamed(kind, it.id), "נמחק")}><Icon name="trash" size={18} /></button>
@@ -229,6 +236,7 @@ function NamedList({ kind, title }: { kind: "teams" | "rooms"; title: string }) 
         <input className="input grow" placeholder="הוסף…" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label={`${title} חדש`} />
         <button className="btn" disabled={!newName.trim()} onClick={() => act(() => api.createNamed(kind, newName.trim()), "נוסף").then((ok) => ok && setNewName(""))}><Icon name="plus" size={18} /></button>
       </div>
+      {kind === "rooms" && <span className="hint">סמן "בנות" על חדר הבנות. כך מגורי בנות מקבלים רק בנות, ומגורי בנים רק בנים.</span>}
     </div>
   );
 }
@@ -236,6 +244,7 @@ function NamedList({ kind, title }: { kind: "teams" | "rooms"; title: string }) 
 // ------------------------------------------------------------------ גזרות
 
 const SCOPES: [Scope, string][] = [["all", "כללית"], ["team", "לכל צוות"], ["room", "לכל חדר"]];
+const GENDERS: [Gender, string][] = [[null, "כולם"], ["m", "רק בנים"], ["f", "רק בנות"]];
 
 function Sectors() {
   const { roster, reloadRoster, toast } = useApp();
@@ -256,7 +265,7 @@ function Sectors() {
           <span className="sq" style={{ background: tileColor(s.color), width: 40, height: 40, borderRadius: 12 }}><Icon name={s.icon} /></span>
           <button className="grow" onClick={() => setEdit(s)} style={{ border: 0, background: "none", textAlign: "start", display: "flex", flexDirection: "column", minHeight: 44, justifyContent: "center" }}>
             <b>{s.name}</b>
-            <span className="small muted">{SCOPES.find((x) => x[0] === s.scope)?.[1]}{s.scope === "all" && s.units > 1 ? ` ×${s.units}` : ""} · {s.cleaners} מנקים{s.enabled ? "" : " · כבויה"}</span>
+            <span className="small muted">{SCOPES.find((x) => x[0] === s.scope)?.[1]}{s.scope === "all" && s.units > 1 ? ` ×${s.units}` : ""}{s.gender ? ` · ${GENDERS.find((x) => x[0] === s.gender)?.[1]}` : ""} · {s.cleaners} מנקים{s.enabled ? "" : " · כבויה"}</span>
           </button>
           <button className="icon-btn" aria-label="למעלה" disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={18} /></button>
           <button className="icon-btn" aria-label="למטה" disabled={i === items.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={18} /></button>
@@ -269,13 +278,15 @@ function Sectors() {
 
 function SectorSheet({ sector, onClose, onSaved }: { sector: Sector | null; onClose: () => void; onSaved: (m: string) => void }) {
   const { toast } = useApp();
-  const [f, setF] = useState<Partial<Sector>>(sector ?? { name: "", scope: "all", units: 1, cleaners: 2, icon: "broom", color: "#0891b2", enabled: true });
+  const { roster } = useApp();
+  const [f, setF] = useState<Partial<Sector>>(sector ?? { name: "", scope: "all", units: 1, cleaners: 2, icon: "broom", color: "#0891b2", enabled: true, gender: null });
+  const hasGirlsRoom = roster!.rooms.some((r) => r.girls);
   const set = (p: Partial<Sector>) => setF((x) => ({ ...x, ...p }));
   const nums = Array.from({ length: 21 }, (_, i) => i);
 
   async function save() {
     try {
-      const body = { ...f };
+      const body = { ...f, gender: f.scope === "all" ? f.gender ?? null : null };
       if (sector) await api.updateSector(sector.id, body);
       else await api.createSector(body);
       onSaved("נשמר");
@@ -303,7 +314,16 @@ function SectorSheet({ sector, onClose, onSaved }: { sector: Sector | null; onCl
         <div className="seg" role="group" aria-label="סוג">
           {SCOPES.map(([k, l]) => <button key={k} className={f.scope === k ? "on" : ""} onClick={() => set({ scope: k })}>{l}</button>)}
         </div>
-        <span className="hint">{f.scope === "room" ? "יחידה לכל חדר, רק דיירי החדר." : f.scope === "team" ? "יחידה לכל צוות, רק אנשי הצוות." : "כל הצוערים יכולים להשתבץ."}</span>
+        <span className="hint">{f.scope === "room" ? "יחידה לכל חדר, רק דיירי החדר." : f.scope === "team" ? "יחידה לכל צוות, רק אנשי הצוות." : f.gender === "f" ? "רק בנות (מחדר הבנות) משתבצות כאן." : f.gender === "m" ? "רק בנים משתבצים כאן (לא מחדר הבנות)." : "כל הצוערים יכולים להשתבץ."}</span>
+        {f.scope === "all" && (
+          <>
+            <span className="small">בנים / בנות</span>
+            <div className="seg" role="group" aria-label="בנים או בנות">
+              {GENDERS.map(([k, l]) => <button key={String(k)} className={(f.gender ?? null) === k ? "on" : ""} onClick={() => set({ gender: k })}>{l}</button>)}
+            </div>
+            {f.gender && !hasGirlsRoom && <span className="hint" style={{ color: "var(--danger)" }}>עוד לא סומן חדר בנות (בלשונית "צוותים וחדרים").</span>}
+          </>
+        )}
         <div className="row">
           {f.scope === "all" && (
             <label className="small grow">כמה גזרות כאלה

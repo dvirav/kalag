@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import time
+from collections import defaultdict, deque
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -10,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from . import models as m
 from . import schemas as s
 from . import services as sv
-from .auth import editor
+from .auth import _client_ip, editor
 from .db import get_db
 from .importer import parse_and_apply
 from .seed_data import IMPORTANT_AREAS
@@ -71,22 +74,34 @@ def put_settings(body: s.SettingsIn, db: Session = Depends(get_db)):
 # --- צוותים וחדרים (אותו CRUD)
 
 
-def _named_crud(path: str, model, label: str):
-    @router.post(f"/{path}", response_model=s.TeamOut, name=f"create_{path}")
-    def create(body: s.TeamIn, db: Session = Depends(get_db)):
+def _named_crud(path: str, model, label: str, in_model=s.TeamIn, out_model=s.TeamOut):
+    # שדות נוספים מעבר לשם ולסדר (למשל girls בחדר)
+    extra = [f for f in in_model.model_fields if f not in ("name", "order")]
+
+    def create(body, db: Session = Depends(get_db)):
         obj = model(name=body.name, order=body.order if body.order is not None else _next_order(db, model))
+        for f in extra:
+            if getattr(body, f) is not None:
+                setattr(obj, f, getattr(body, f))
         db.add(obj)
         _commit(db, f"{label} בשם הזה")
         return obj
 
-    @router.patch(f"/{path}/{{id_}}", response_model=s.TeamOut, name=f"update_{path}")
-    def update(id_: int, body: s.TeamIn, db: Session = Depends(get_db)):
+    def update(id_: int, body, db: Session = Depends(get_db)):
         obj = _get(db, model, id_)
         obj.name = body.name
         if body.order is not None:
             obj.order = body.order
+        for f in extra:
+            if getattr(body, f) is not None:
+                setattr(obj, f, getattr(body, f))
         _commit(db, f"{label} בשם הזה")
         return obj
+
+    # (from __future__ import annotations הופך את הטיפוסים למחרוזות — כאן מציבים את המחלקה עצמה)
+    create.__annotations__["body"] = update.__annotations__["body"] = in_model
+    router.post(f"/{path}", response_model=out_model, name=f"create_{path}")(create)
+    router.patch(f"/{path}/{{id_}}", response_model=out_model, name=f"update_{path}")(update)
 
     @router.delete(f"/{path}/{{id_}}", name=f"delete_{path}")
     def delete(id_: int, db: Session = Depends(get_db)):
@@ -108,7 +123,7 @@ def _named_crud(path: str, model, label: str):
 
 
 _named_crud("teams", m.Team, "צוות")
-_named_crud("rooms", m.Room, "חדר")
+_named_crud("rooms", m.Room, "חדר", s.RoomIn, s.RoomOut)
 
 
 # --- צוערים
@@ -166,6 +181,8 @@ def create_sector(body: s.SectorIn, db: Session = Depends(get_db)):
     data = body.model_dump()
     if data["order"] is None:
         data["order"] = _next_order(db, m.Sector)
+    if data["scope"] != "all":
+        data["gender"] = None  # בנים/בנות — רק לגזרה כללית
     obj = m.Sector(**data)
     db.add(obj)
     _commit(db, "גזרה בשם הזה")
@@ -177,6 +194,8 @@ def update_sector(id_: int, body: s.SectorPatch, db: Session = Depends(get_db)):
     obj = _get(db, m.Sector, id_)
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
+    if obj.scope != "all":
+        obj.gender = None
     _commit(db, "גזרה בשם הזה")
     return obj
 
@@ -404,6 +423,113 @@ def put_important(key: str, body: s.ImportantIn, db: Session = Depends(get_db)):
         row = m.Important(area=key)
         db.add(row)
     row.text = text
+    row.updated_at = m.utcnow()
+    db.commit()
+    return next(d for d in _important_out(db) if d.key == key)
+
+
+# --- נקודות: כל אחד (גם בלי קוד) מוסיף ומוריד נקודה בודדת. כותרות והערות — רק העורך.
+# הפורמט נשאר טקסט: שורה = נקודה, שורה שנגמרת ב-":" = כותרת, שורה שמתחילה ב-"!" = הערה.
+
+_POINT_WRITES: dict[str, deque] = defaultdict(deque)
+_POINT_WRITES_ALL: deque = deque()
+POINT_LIMIT_IP, POINT_LIMIT_ALL, POINT_WINDOW = 40, 300, 600
+
+
+def _point_rate_limit(request: Request) -> None:
+    now = time.time()
+    ip = _client_ip(request)
+    for k in [k for k, v in _POINT_WRITES.items() if not v or now - v[-1] > POINT_WINDOW]:
+        del _POINT_WRITES[k]
+    q = _POINT_WRITES[ip]
+    for qq, limit in ((q, POINT_LIMIT_IP), (_POINT_WRITES_ALL, POINT_LIMIT_ALL)):
+        while qq and now - qq[0] > POINT_WINDOW:
+            qq.popleft()
+        if len(qq) >= limit:
+            raise HTTPException(429, "יותר מדי שינויים בזמן קצר. נסה שוב בעוד כמה דקות")
+    q.append(now)
+    _POINT_WRITES_ALL.append(now)
+
+
+def _kind(line: str) -> str:
+    t = line.strip()
+    if not t:
+        return "blank"
+    if t.endswith((":", "：")):
+        return "head"
+    if t.startswith("!"):
+        return "note"
+    return "point"
+
+
+def _norm(line: str) -> str:
+    return " ".join(line.strip().lstrip("-•* ").split())
+
+
+def _section_range(lines: list[str], section: Optional[str]) -> Optional[tuple[int, int]]:
+    """[start, end) של השורות תחת הכותרת (בלי שורת הכותרת). None אם אין כותרת כזו."""
+    if section is None:
+        start = 0
+    else:
+        want = _norm(section).rstrip(":：").strip()
+        heads = [i for i, ln in enumerate(lines) if _kind(ln) == "head" and _norm(ln).rstrip(":：").strip() == want]
+        if not heads:
+            return None
+        start = heads[0] + 1
+    end = next((i for i in range(start, len(lines)) if _kind(lines[i]) == "head"), len(lines))
+    return start, end
+
+
+def _important_row(db: Session, key: str) -> m.Important:
+    if key not in {a[0] for a in IMPORTANT_AREAS}:
+        raise HTTPException(404, "אין מתחם כזה")
+    row = db.scalar(select(m.Important).where(m.Important.area == key).with_for_update())
+    if row is None:
+        row = m.Important(area=key, text="")
+        db.add(row)
+    return row
+
+
+@public.post("/public/important/{key}/points", response_model=s.ImportantOut)
+def add_point(key: str, body: s.PointIn, request: Request, db: Session = Depends(get_db)):
+    row = _important_row(db, key)
+    lines = (row.text or "").split("\n") if row.text else []
+    rng = _section_range(lines, body.section)
+    if rng is None:
+        raise HTTPException(409, "הכותרת הזו כבר לא קיימת — רענן את העמוד")
+    start, end = rng
+    # אחרי הנקודה/ההערה האחרונה בכותרת (לא אחרי שורות ריקות שבסוף)
+    pos = end
+    while pos > start and _kind(lines[pos - 1]) == "blank":
+        pos -= 1
+    if body.index is not None:
+        points = [i for i in range(start, end) if _kind(lines[i]) == "point"]
+        if body.index < len(points):
+            pos = points[body.index]
+    if len(row.text or "") + len(body.text) + 1 > 8000:
+        raise HTTPException(422, "הדגשים כבר ארוכים מדי")
+    _point_rate_limit(request)
+    lines.insert(pos, body.text)
+    row.text = "\n".join(lines).strip()
+    row.updated_at = m.utcnow()
+    db.commit()
+    return next(d for d in _important_out(db) if d.key == key)
+
+
+@public.post("/public/important/{key}/points/remove", response_model=s.ImportantOut)
+def remove_point(key: str, body: s.PointIn, request: Request, db: Session = Depends(get_db)):
+    row = _important_row(db, key)
+    lines = (row.text or "").split("\n") if row.text else []
+    rng = _section_range(lines, body.section) or (0, len(lines))
+    want = _norm(body.text)
+    match = [i for i in range(*rng) if _kind(lines[i]) == "point" and _norm(lines[i]) == want]
+    if not match:  # אולי הכותרת השתנתה בינתיים — מחפשים בכל הטקסט
+        match = [i for i, ln in enumerate(lines) if _kind(ln) == "point" and _norm(ln) == want]
+    if not match:
+        raise HTTPException(404, "הנקודה כבר הוסרה")
+    _point_rate_limit(request)
+    del lines[match[0]]
+    row.text = "\n".join(lines).strip()
     row.updated_at = m.utcnow()
     db.commit()
     return next(d for d in _important_out(db) if d.key == key)

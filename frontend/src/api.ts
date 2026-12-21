@@ -48,6 +48,7 @@ export const api = {
 
   createNamed: (kind: "teams" | "rooms", name: string) => req<Team>("POST", `/${kind}`, { name }),
   renameNamed: (kind: "teams" | "rooms", id: number, name: string) => req<Team>("PATCH", `/${kind}/${id}`, { name }),
+  setRoomGirls: (id: number, name: string, girls: boolean) => req<Team>("PATCH", `/rooms/${id}`, { name, girls }),
   deleteNamed: (kind: "teams" | "rooms", id: number) => req<{ deleted: boolean }>("DELETE", `/${kind}/${id}`),
   reorder: (kind: "teams" | "rooms" | "sectors", ids: number[]) => req<{ ok: boolean }>("PUT", `/${kind}/order`, { ids }),
 
@@ -77,4 +78,9 @@ export const api = {
   publicLatest: () => req<Draw>("GET", "/public/latest"),
   important: () => req<ImportantArea[]>("GET", "/public/important"),
   putImportant: (key: string, text: string) => req<ImportantArea>("PUT", `/important/${encodeURIComponent(key)}`, { text }),
+  /** נקודות בדגשים — לכולם, גם בלי קוד */
+  addPoint: (key: string, text: string, section: string | null, index?: number) =>
+    req<ImportantArea>("POST", `/public/important/${encodeURIComponent(key)}/points`, { text, section, index }),
+  removePoint: (key: string, text: string, section: string | null) =>
+    req<ImportantArea>("POST", `/public/important/${encodeURIComponent(key)}/points/remove`, { text, section }),
 };

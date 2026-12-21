@@ -1,7 +1,9 @@
 export type Scope = "all" | "team" | "room";
+/** null = כולם, "m" = רק בנים, "f" = רק בנות (מי שגרה בחדר שמסומן "חדר בנות") */
+export type Gender = "m" | "f" | null;
 
 export interface Team { id: number; name: string; order: number }
-export type Room = Team;
+export interface Room extends Team { girls: boolean }
 
 export interface Person {
   id: number;
@@ -21,6 +23,7 @@ export interface Sector {
   color: string;
   order: number;
   enabled: boolean;
+  gender: Gender;
 }
 
 export interface AppSettings {
@@ -58,6 +61,7 @@ export interface DrawSector {
   cleaners: number;
   icon: string;
   color: string;
+  gender?: Gender;
   unit_keys: [string, string | null][];
 }
 

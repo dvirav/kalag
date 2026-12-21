@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import models as m
-from .seed_data import ROOMS, SECTORS, TEAMS, fake_roster
+from .seed_data import GIRLS_ROOMS, ROOMS, SECTORS, TEAMS, fake_roster
 
 
 def seed_structure(db: Session) -> bool:
@@ -22,14 +22,14 @@ def seed_structure(db: Session) -> bool:
         db.add_all(m.Team(name=n, order=i) for i, n in enumerate(TEAMS))
         changed = True
     if not db.scalar(select(func.count()).select_from(m.Room)):
-        db.add_all(m.Room(name=n, order=i) for i, n in enumerate(ROOMS))
+        db.add_all(m.Room(name=n, order=i, girls=n in GIRLS_ROOMS) for i, n in enumerate(ROOMS))
         changed = True
     if not db.scalar(select(func.count()).select_from(m.Sector)):
-        for i, (name, scope, units, cleaners, icon, color) in enumerate(SECTORS):
+        for i, (name, scope, units, cleaners, icon, color, gender) in enumerate(SECTORS):
             db.add(
                 m.Sector(
                     name=name, scope=scope, units=units, cleaners=cleaners,
-                    icon=icon, color=color, order=i, enabled=True,
+                    icon=icon, color=color, order=i, enabled=True, gender=gender,
                 )
             )
         changed = True

@@ -116,11 +116,11 @@ def test_draw_with_absences_and_overrides(editor):
     pids = [p["id"] for p in roster["people"]]
     sec = {x["name"]: x["id"] for x in roster["sectors"]}
     absences = [{"person_id": pids[0], "reason": "רוחב"}, {"person_id": pids[1], "reason": "סיבה חופשית"}]
-    sectors = [{"sector_id": sec["מגורים"], "cleaners": 3}]
+    sectors = [{"sector_id": sec["מגורי בנים"], "cleaners": 3}]
     d = _create(editor, absences=absences, sectors=sectors, seed=3)
     assigned = {a["person_id"] for a in d["assignments"]}
     assert not assigned & {pids[0], pids[1]}
-    assert sum(1 for a in d["assignments"] if a["sector_id"] == sec["מגורים"]) == 3
+    assert sum(1 for a in d["assignments"] if a["sector_id"] == sec["מגורי בנים"]) == 3
     assert len(d["absences"]) == 2
     assert len(assigned) + len(d["free"]) == 45
 
@@ -290,7 +290,10 @@ def test_every_write_route_requires_code(client):
 
     open_routes = {("POST", "/api/auth"), ("POST", "/api/logout"), ("GET", "/api/me"),
                    ("GET", "/api/health"), ("GET", "/api/share/{token}"), ("GET", "/api/public/latest"),
-                   ("GET", "/api/public/important")}
+                   ("GET", "/api/public/important"),
+                   # נקודות בדגשים: לבקשת הקל״פ כל אחד מוסיף ומוריד (בלי שמות, עם מגבלת קצב)
+                   ("POST", "/api/public/important/{key}/points"),
+                   ("POST", "/api/public/important/{key}/points/remove")}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         for method in ops:
@@ -361,7 +364,7 @@ def test_public_latest_shows_only_published(editor):
 def test_important_public_read_editor_write(editor):
     anon = editor.__class__(editor.app)
     areas = anon.get("/api/public/important").json()
-    assert [a["name"] for a in areas] == ["חדר", "מגורים", "מתחם קמ״נים", "מתחם חוץ קמ״נים", "דק צוערים", "רחבה"]
+    assert [a["name"] for a in areas] == ["חדר", "מגורים", "מתחם קמ״נים", "מתחם חוץ קמ״נים", "דק צוערים ורחבה", "כיתות", "גזרות שלישי"]
     assert all(a["text"] == "" and a["updated_at"] is None for a in areas)
     # בלי קוד אי אפשר לערוך
     assert anon.put("/api/important/room", json={"text": "x"}).status_code == 401
@@ -375,3 +378,74 @@ def test_important_public_read_editor_write(editor):
     assert anon.get("/api/public/important").json()[0]["text"] == "רק זה"
     assert editor.put("/api/important/nope", json={"text": "x"}).status_code == 404
     assert editor.put("/api/important/room", json={"text": "x" * 8001}).status_code == 422
+
+
+def test_important_points_anyone_can_add_and_remove(editor):
+    from app import api as api_mod
+
+    api_mod._POINT_WRITES.clear()
+    api_mod._POINT_WRITES_ALL.clear()
+    anon = editor.__class__(editor.app)
+    editor.put("/api/important/living", json={"text": "! הערה\nכללי\nמסדרונות:\nנציג עומד\n\nשירותים:\n3 גלילים"})
+    url = "/api/public/important/living/points"
+    # הוספה בסוף כותרת, בלי קוד
+    r = anon.post(url, json={"text": "  - לנקות   מדרגות: ", "section": "מסדרונות"})
+    assert r.status_code == 200, r.text
+    assert r.json()["text"] == "! הערה\nכללי\nמסדרונות:\nנציג עומד\nלנקות מדרגות\n\nשירותים:\n3 גלילים"
+    # הוספה לפני הכותרת הראשונה, ובמקום מסוים (ביטול מחיקה)
+    anon.post(url, json={"text": "ראשון", "index": 0})
+    t = anon.post(url, json={"text": "שני", "section": "שירותים"}).json()["text"]
+    assert t.startswith("! הערה\nראשון\nכללי\n") and t.endswith("שירותים:\n3 גלילים\nשני")
+    # כותרת שלא קיימת
+    assert anon.post(url, json={"text": "x", "section": "אין"}).status_code == 409
+    # הסרה — רק נקודות, לא כותרות או הערות
+    r = anon.post(url + "/remove", json={"text": "נציג עומד", "section": "מסדרונות"})
+    assert r.status_code == 200 and "נציג עומד" not in r.json()["text"]
+    assert anon.post(url + "/remove", json={"text": "נציג עומד", "section": "מסדרונות"}).status_code == 404
+    assert anon.post(url + "/remove", json={"text": "מסדרונות"}).status_code == 404
+    assert anon.post(url + "/remove", json={"text": "הערה"}).status_code == 404
+    # קלט לא תקין
+    assert anon.post(url, json={"text": "   "}).status_code == 422
+    assert anon.post(url, json={"text": "x" * 201}).status_code == 422
+    assert anon.post("/api/public/important/nope/points", json={"text": "x"}).status_code == 404
+    # מגבלת קצב
+    for _ in range(api_mod.POINT_LIMIT_IP):
+        last = anon.post(url, json={"text": "עוד"})
+    assert last.status_code == 429
+    api_mod._POINT_WRITES.clear()
+    api_mod._POINT_WRITES_ALL.clear()
+
+
+def test_room_girls_flag_and_gender_sector(editor):
+    roster = editor.get("/api/roster").json()
+    rooms = {r["name"]: r for r in roster["rooms"]}
+    assert rooms["203"]["girls"] is True and rooms["110"]["girls"] is False
+    r = editor.patch(f"/api/rooms/{rooms['110']['id']}", json={"name": "110", "girls": True})
+    assert r.status_code == 200 and r.json()["girls"] is True
+    r = editor.patch(f"/api/rooms/{rooms['110']['id']}", json={"name": "110 א"})
+    assert r.json()["girls"] is True  # בלי girls — לא משתנה
+    editor.patch(f"/api/rooms/{rooms['110']['id']}", json={"name": "110", "girls": False})
+    sec = {x["name"]: x for x in roster["sectors"]}
+    assert sec["מגורי בנים"]["gender"] == "m" and sec["מגורי בנות"]["gender"] == "f"
+    # בנים/בנות רק לגזרה כללית
+    r = editor.patch(f"/api/sectors/{sec['חדר']['id']}", json={"gender": "f"})
+    assert r.json()["gender"] is None
+    # הגרלה: מגורי בנות רק מחדר הבנות, מגורי בנים — אף אחת ממנו
+    girls = {p["id"] for p in roster["people"] if p["room_id"] == rooms["203"]["id"]}
+    d = _create(editor, seed=5, sectors=[
+        {"sector_id": sec["מגורי בנות"]["id"], "cleaners": 3},
+        {"sector_id": sec["מגורי בנים"]["id"], "cleaners": 4},
+    ])
+    gs = [a["person_id"] for a in d["assignments"] if a["sector_id"] == sec["מגורי בנות"]["id"]]
+    bs = [a["person_id"] for a in d["assignments"] if a["sector_id"] == sec["מגורי בנים"]["id"]]
+    assert len(gs) == 3 and set(gs) <= girls
+    assert len(bs) == 4 and not set(bs) & girls
+    assert d["violations"] == []
+    assert next(x for x in d["sectors"] if x["id"] == sec["מגורי בנות"]["id"])["gender"] == "f"
+    # החלפה ידנית של בן לגזרת בנות — אזהרה
+    boy = next(pid for pid in d["free"] if pid not in girls)
+    asg = [dict(a, person_id=boy) if a["person_id"] == gs[0] else a for a in d["assignments"]]
+    r = editor.put(f"/api/draws/{d['id']}/state", json={"assignments": asg})
+    assert r.status_code == 200, r.text
+    d2 = r.json()
+    assert any("מגורי בנות" in v for v in d2["violations"])

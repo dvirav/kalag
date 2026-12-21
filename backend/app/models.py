@@ -35,6 +35,8 @@ class Room(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60), unique=True)
     order: Mapped[int] = mapped_column(Integer, default=0)
+    # חדר בנות: דיירותיו משובצות לגזרות "רק בנות", ולא לגזרות "רק בנים"
+    girls: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class Person(Base):
@@ -57,6 +59,7 @@ class Sector(Base):
     color: Mapped[str] = mapped_column(String(9), default="#1d4ed8")
     order: Mapped[int] = mapped_column(Integer, default=0)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    gender: Mapped[Optional[str]] = mapped_column(String(1), nullable=True)  # None | "m" | "f"
 
 
 class Draw(Base):
